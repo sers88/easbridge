@@ -2,7 +2,7 @@
 
 All notable changes to EASBridge. The format follows Keep a Changelog; versions follow semantic versioning.
 
-## [0.3.2-sers88.1] - 2026-12-29
+## [0.3.3] - 2026-12-29
 
 Fork build (sers88/easbridge) on top of 0.3.2. Behaviour, configuration and the database are unchanged.
 

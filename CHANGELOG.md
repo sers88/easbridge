@@ -2,6 +2,18 @@
 
 All notable changes to EASBridge. The format follows Keep a Changelog; versions follow semantic versioning.
 
+## [0.3.2-sers88.1] - 2026-12-29
+
+Fork build (sers88/easbridge) on top of 0.3.2. Behaviour, configuration and the database are unchanged.
+
+### Changed
+
+- Dependencies: `github.com/emersion/go-imap/v2` v2.0.0-beta.10, `github.com/emersion/go-smtp` 0.26.0,
+  `modernc.org/sqlite` 1.64.0, `golang.org/x/term` 0.49.0, `golang.org/x/sys` 0.51.0; vendored go-activesync:
+  `golang.org/x/crypto` 0.62.0, `github.com/smallstep/pkcs7` 0.3.0.
+- Compat harness (CI only): `fast-xml-parser` 5.12.1.
+- Image published as `ghcr.io/sers88/easbridge`.
+
 ## [0.3.2] - 2026-12-15
 
 A rebuild with Go 1.27.5 and `github.com/emersion/go-smtp` 0.25.1. `govulncheck` finds the code of all six flaws below in the 0.3.1

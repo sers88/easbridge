@@ -42,7 +42,7 @@ func TestMigration8AddsTheMarkerClearedToSchemas5To7AndKeepsTheHierarchyKey(t *t
 		if err != nil {
 			t.Fatalf("from %d: %v", from, err)
 		}
-		if v, _ := db.SchemaVersion(); v != 8 {
+		if v, _ := db.SchemaVersion(); v != len(migrations) {
 			t.Errorf("from %d: schema %d", from, v)
 		}
 		acct, err := db.Account("a@corp.example")

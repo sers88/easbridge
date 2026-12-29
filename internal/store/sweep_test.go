@@ -43,7 +43,7 @@ func TestMigration7AddsTheSweepToASchema6DatabaseAndKeepsItsDirectory(t *testing
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if v, _ := db.SchemaVersion(); v != 8 {
+	if v, _ := db.SchemaVersion(); v != 9 {
 		t.Fatalf("schema %d", v)
 	}
 	acct, _ := db.Account("a@corp.example")

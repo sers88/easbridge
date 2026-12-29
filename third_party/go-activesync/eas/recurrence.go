@@ -208,6 +208,9 @@ func parseException(e *wbxml.Element) Exception {
 			x.Subject = v
 		case "Location":
 			x.Location = v
+			if ce.Codepage == wbxml.PageAirSyncBase {
+				x.Location = locationDisplayName(ce) // protocol 16.x (easbridge patch 16)
+			}
 		case "StartTime":
 			x.StartTime, _ = parseEASTime(v)
 		case "EndTime":

@@ -1,0 +1,125 @@
+package easupstream
+
+import (
+	"context"
+
+	"github.com/hstern/go-activesync/eas"
+
+	"easbridge/internal/upstream"
+)
+
+// SyncCalendar implements upstream.Mailbox: one Sync round trip for a calendar folder
+// from the committed key, by the rules of SyncContacts. The first request of a chain
+// (key "0") is the key and the folder only (vendored patch 16), with no FilterType, so
+// the download carries every event of the folder.
+func (m *Mailbox) SyncCalendar(ctx context.Context, folderID, key string) (*upstream.CalendarDelta, error) {
+	if err := m.ready(); err != nil {
+		return nil, err
+	}
+	if key == "" {
+		key = "0"
+	}
+	m.st.prime(folderID, key)
+	res, err := m.cl.SyncCalendarFolder(ctx, folderID)
+	reset := false
+	if err != nil && key != "0" && eas.IsStatusCode(err, eas.StatusInvalidSyncKey) {
+		reset = true
+		m.st.prime(folderID, "0")
+		res, err = m.cl.SyncCalendarFolder(ctx, folderID)
+	}
+	if err != nil {
+		return nil, mapError("Sync", err)
+	}
+	newKey, _ := m.st.take(folderID)
+	d := &upstream.CalendarDelta{NewKey: newKey, MoreAvailable: res.MoreAvailable, Reset: reset, Deleted: res.Deleted}
+	if reset {
+		d.Added, d.Changed, d.Deleted = nil, nil, nil
+	} else {
+		for i := range res.Added {
+			d.Added = append(d.Added, toEvent(&res.Added[i]))
+		}
+		for i := range res.Changed {
+			d.Changed = append(d.Changed, toEvent(&res.Changed[i]))
+		}
+	}
+	d.Fields = eventFieldNames(res.Added, res.Changed)
+	return d, nil
+}
+
+func toEvent(e *eas.EventItem) upstream.Event {
+	ev := upstream.Event{
+		ServerID: e.ServerID, UID: e.UID,
+		Subject: e.Subject, Location: e.Location, Body: e.Body,
+		Start: e.StartTime.UTC(), End: e.EndTime.UTC(), AllDay: e.AllDayEvent,
+		BusyStatus: e.BusyStatus, Sensitivity: e.Sensitivity, MeetingStatus: e.MeetingStatus,
+		Reminder:      e.Reminder,
+		OrganizerName: e.OrganizerName, OrganizerEmail: e.OrganizerEmail,
+	}
+	for _, a := range e.Attendees {
+		ev.Attendees = append(ev.Attendees, upstream.Attendee{Name: a.Name, Email: a.Email, Status: a.AttendeeStatus, Type: a.AttendeeType})
+	}
+	if r := e.Recurrence; r != nil {
+		ev.Recurrence = &upstream.Recurrence{
+			Type: int(r.Type), Interval: r.Interval, Until: r.Until.UTC(), Occurrences: r.Occurrences,
+			DayOfWeek: int(r.DayOfWeek), DayOfMonth: r.DayOfMonth, WeekOfMonth: r.WeekOfMonth,
+			MonthOfYear: r.MonthOfYear, FirstDayOfWeek: r.FirstDayOfWeek,
+		}
+	}
+	for _, x := range e.Exceptions {
+		ev.Exceptions = append(ev.Exceptions, upstream.Exception{
+			Original: x.ExceptionStartTime.UTC(), Deleted: x.Deleted,
+			Subject: x.Subject, Location: x.Location, Body: x.Body,
+			Start: x.StartTime.UTC(), End: x.EndTime.UTC(), AllDay: x.AllDayEvent,
+			BusyStatus: x.BusyStatus, Reminder: x.Reminder,
+		})
+	}
+	if e.TimeZoneRaw != "" {
+		tz := e.TimeZone
+		rule := func(s eas.SystemTime) upstream.TransitionRule {
+			return upstream.TransitionRule{Year: int(s.Year), Month: int(s.Month), DayOfWeek: int(s.DayOfWeek),
+				Day: int(s.Day), Hour: int(s.Hour), Minute: int(s.Minute)}
+		}
+		ev.TimeZone = &upstream.TimeZone{
+			Bias: int(tz.BiasMinutes), StandardName: tz.StandardName, DaylightName: tz.DaylightName,
+			StandardDate: rule(tz.StandardDate), DaylightDate: rule(tz.DaylightDate),
+			StandardBias: int(tz.StandardBias), DaylightBias: int(tz.DaylightBias),
+		}
+	}
+	return ev
+}
+
+// eventFieldNames lists the names (never the values) of the fields at least one of the
+// items carried, in a fixed order, for `easbridge probe`.
+func eventFieldNames(lists ...[]eas.EventItem) []string {
+	present := map[string]bool{}
+	for _, l := range lists {
+		for i := range l {
+			e := &l[i]
+			for _, f := range []struct {
+				name string
+				set  bool
+			}{
+				{"UID", e.UID != ""}, {"Subject", e.Subject != ""}, {"Location", e.Location != ""},
+				{"Body", e.Body != ""}, {"StartTime", !e.StartTime.IsZero()}, {"EndTime", !e.EndTime.IsZero()},
+				{"AllDayEvent", e.AllDayEvent}, {"BusyStatus", e.BusyStatus != 0},
+				{"Sensitivity", e.Sensitivity != 0}, {"MeetingStatus", e.MeetingStatus != 0},
+				{"Reminder", e.Reminder != 0}, {"Organizer", e.OrganizerEmail != "" || e.OrganizerName != ""},
+				{"Attendees", len(e.Attendees) > 0}, {"Recurrence", e.Recurrence != nil},
+				{"Exceptions", len(e.Exceptions) > 0}, {"TimeZone", e.TimeZoneRaw != ""},
+			} {
+				if f.set {
+					present[f.name] = true
+				}
+			}
+		}
+	}
+	order := []string{"UID", "Subject", "Location", "Body", "StartTime", "EndTime", "AllDayEvent", "BusyStatus",
+		"Sensitivity", "MeetingStatus", "Reminder", "Organizer", "Attendees", "Recurrence", "Exceptions", "TimeZone"}
+	var out []string
+	for _, n := range order {
+		if present[n] {
+			out = append(out, n)
+		}
+	}
+	return out
+}

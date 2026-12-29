@@ -291,6 +291,101 @@ type Contact struct {
 	Categories            []string
 }
 
+// Event is one item of a calendar folder, with the fields the read-only calendar
+// serves (ADR-0017 of the fork owner). Times are UTC; TimeZone is the zone the
+// organizer saved the event in, needed to expand recurrence the way Exchange does.
+type Event struct {
+	ServerID string
+	UID      string
+
+	Subject, Location, Body string
+
+	Start, End time.Time
+	AllDay     bool
+
+	// BusyStatus 0 free, 1 tentative, 2 busy, 3 out of office, 4 working elsewhere.
+	BusyStatus int
+	// Sensitivity 0 normal, 1 personal, 2 private, 3 confidential.
+	Sensitivity int
+	// MeetingStatus 0 appointment, 1 meeting, 3 received meeting, 5 and 7 cancelled.
+	MeetingStatus int
+	// Reminder is minutes before Start, 0 for none.
+	Reminder int
+
+	OrganizerName, OrganizerEmail string
+	Attendees                     []Attendee
+
+	Recurrence *Recurrence
+	Exceptions []Exception
+	TimeZone   *TimeZone
+}
+
+// Attendee is one attendee of a meeting. Status 0 unknown, 2 tentative, 3 accepted,
+// 4 declined, 5 not responded; Type 1 required, 2 optional, 3 resource.
+type Attendee struct {
+	Name, Email  string
+	Status, Type int
+}
+
+// Recurrence is the pattern of a recurring event (MS-ASCAL 2.2.2.38). Type 0 daily,
+// 1 weekly, 2 monthly on a date, 3 monthly on the Nth weekday, 5 yearly on a date,
+// 6 yearly on the Nth weekday. DayOfWeek is the EAS bitmask (1 Sunday ... 64 Saturday,
+// 127 any day); WeekOfMonth 5 means the last one.
+type Recurrence struct {
+	Type           int
+	Interval       int
+	Until          time.Time
+	Occurrences    int
+	DayOfWeek      int
+	DayOfMonth     int
+	WeekOfMonth    int
+	MonthOfYear    int
+	FirstDayOfWeek int
+}
+
+// Exception overrides or deletes one instance of a recurring event. Original is the
+// start the instance had in the pattern; empty overrides keep the master's values.
+type Exception struct {
+	Original   time.Time
+	Deleted    bool
+	Subject    string
+	Location   string
+	Body       string
+	Start, End time.Time
+	AllDay     bool
+	BusyStatus int
+	Reminder   int
+}
+
+// TimeZone is the Windows TIME_ZONE_INFORMATION of an event. Bias is the UTC
+// offset in minutes, negated (Moscow is -180). A zero DaylightDate month means no
+// daylight saving time.
+type TimeZone struct {
+	Bias                       int
+	StandardName, DaylightName string
+	StandardDate, DaylightDate TransitionRule
+	StandardBias, DaylightBias int
+}
+
+// TransitionRule is a SYSTEMTIME rule: with Year 0, Day is the Nth (5 = last)
+// DayOfWeek (0 Sunday) of Month, at Hour:Minute local time.
+type TransitionRule struct {
+	Year, Month, DayOfWeek, Day, Hour, Minute int
+}
+
+// CalendarDelta is the outcome of one Sync round trip for one calendar folder,
+// with the same Reset rule as ContactDelta.
+type CalendarDelta struct {
+	NewKey        string
+	MoreAvailable bool
+	Reset         bool
+	Added         []Event
+	Changed       []Event
+	Deleted       []string
+	// Fields names the fields that at least one item of the response carried.
+	Fields []string
+}
+
 // ContactDelta is the outcome of one Sync round trip for one Contacts folder.
 type ContactDelta struct {
 	NewKey        string
@@ -356,6 +451,8 @@ type Mailbox interface {
 	// from key (the committed key, "0" to start a download). Like Sync, it hands the
 	// new key back and persists nothing. A status 3 restarts the chain: Reset.
 	SyncContacts(ctx context.Context, folderID, key string) (*ContactDelta, error)
+	// SyncCalendar is the same round trip for a calendar folder (types 8 and 13).
+	SyncCalendar(ctx context.Context, folderID, key string) (*CalendarDelta, error)
 	// SearchDirectory is one Global Address List search (store GAL) for query. The
 	// server answers at most about 100 entries; EASBridge never pages.
 	SearchDirectory(ctx context.Context, query string) (*DirectoryResult, error)

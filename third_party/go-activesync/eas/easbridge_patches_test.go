@@ -1503,3 +1503,70 @@ func TestPatch15_tasksAndNotesShareTheFix(t *testing.T) {
 		}
 	}
 }
+
+// ---- patch 16: the calendar sync of the read-only calendar ----------------------
+
+func TestPatch16_theFirstCalendarRequestHoldsTheKeyAndTheCollectionAndNothingElse(t *testing.T) {
+	want := wbxmlCat(
+		[]byte{0x03, 0x01, 0x6A, 0x00},
+		[]byte{0x45, 0x5C, 0x4F},
+		[]byte{0x4B}, wbxmlStr("0"), []byte{0x01}, // SyncKey
+		[]byte{0x52}, wbxmlStr("1"), []byte{0x01}, // CollectionId
+		[]byte{0x01, 0x01, 0x01},
+	)
+	for _, stored := range []string{"", "0"} {
+		c, cap, _ := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) { w.Write(syncAck(t, "NEWKEY")) })
+		if stored != "" {
+			_ = c.cfg.State.SetSyncKey(context.Background(), "1", stored)
+		}
+		res, err := c.SyncCalendarFolder(context.Background(), "1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.SyncKey != "NEWKEY" {
+			t.Errorf("SyncKey = %q", res.SyncKey)
+		}
+		if !bytes.Equal(cap.body, want) {
+			t.Errorf("stored key %q:\n got % X\nwant % X", stored, cap.body, want)
+		}
+	}
+}
+
+func TestPatch16_theRequestWithTheIssuedKeyHasNoFilterType(t *testing.T) {
+	c, cap, _ := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) { w.Write(syncAck(t, "K2")) })
+	_ = c.cfg.State.SetSyncKey(context.Background(), "1", "K1")
+	if _, err := c.SyncCalendarFolder(context.Background(), "1"); err != nil {
+		t.Fatal(err)
+	}
+	req := parseRequest(t, cap.body)
+	if v, _ := findText(req.Find("Collection"), "GetChanges"); v != "1" {
+		t.Errorf("GetChanges = %q", v)
+	}
+	if _, ok := findText(req, "FilterType"); ok {
+		t.Errorf("a FilterType would cut the calendar to a window")
+	}
+}
+
+func TestPatch16_theLocationOfProtocol16IsReadFromAirSyncBase(t *testing.T) {
+	E := wbxml.E
+	T := func(s string) wbxml.Node { return wbxml.Text(s) }
+	app := E(wbxml.PageAirSync, "ApplicationData",
+		E(wbxml.PageCalendar, "Subject", T("Standup")),
+		E(wbxml.PageCalendar, "UID", T("U-1")),
+		E(wbxml.PageAirSyncBase, "Location", E(wbxml.PageAirSyncBase, "DisplayName", T("Room 5"))),
+		E(wbxml.PageCalendar, "Exceptions", E(wbxml.PageCalendar, "Exception",
+			E(wbxml.PageCalendar, "ExceptionStartTime", T("20261231T070000Z")),
+			E(wbxml.PageAirSyncBase, "Location", E(wbxml.PageAirSyncBase, "DisplayName", T("Room 6"))))),
+	)
+	ev := parseEventItem("1:7", app)
+	if ev.ServerID != "1:7" || ev.UID != "U-1" || ev.Subject != "Standup" || ev.Location != "Room 5" {
+		t.Errorf("event %+v", ev)
+	}
+	if len(ev.Exceptions) != 1 || ev.Exceptions[0].Location != "Room 6" {
+		t.Errorf("exceptions %+v", ev.Exceptions)
+	}
+	old := E(wbxml.PageAirSync, "ApplicationData", E(wbxml.PageCalendar, "Location", T("Room 4")))
+	if got := parseEventItem("x", old).Location; got != "Room 4" {
+		t.Errorf("the calendar:Location of protocol 14 = %q", got)
+	}
+}

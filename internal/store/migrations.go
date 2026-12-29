@@ -333,4 +333,44 @@ ALTER TABLE directory_cards ADD COLUMN confirmed_at INTEGER NOT NULL DEFAULT 0;
 	`
 ALTER TABLE accounts ADD COLUMN contact_folders_kept INTEGER NOT NULL DEFAULT 0;
 `,
+	// 9: the read-only calendar (ADR-0017 of the fork owner).
+	//
+	// calendar_folders are the calendar folders (EAS types 8 and 13) with their own sync
+	// key, by the rules of contact_folders; their events (calendar_events) are rendered
+	// iCalendar objects, staged during a download from key 0 and swapped in when it is
+	// complete. calendar_folders_kept is contact_folders_kept for the calendar folders.
+	// Nothing here is filled unless the calendar feature is on.
+	`
+CREATE TABLE calendar_folders (
+  id           INTEGER PRIMARY KEY,
+  account_id   INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  server_id    TEXT NOT NULL,                      -- EAS folder ServerId
+  display_name TEXT NOT NULL,
+  eas_type     INTEGER NOT NULL,                   -- 8 default Calendar, 13 user-created
+  cal_id       TEXT NOT NULL,                      -- the path segment of the CalDAV calendar
+  sync_key     TEXT NOT NULL DEFAULT '0',
+  complete     INTEGER NOT NULL DEFAULT 0,
+  downloading  INTEGER NOT NULL DEFAULT 0,
+  ctag_seq     INTEGER NOT NULL DEFAULT 0,
+  created_ns   INTEGER NOT NULL,
+  last_sync_at INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (account_id, server_id),
+  UNIQUE (account_id, cal_id)
+);
+
+CREATE TABLE calendar_events (
+  id        INTEGER PRIMARY KEY,
+  folder_id INTEGER NOT NULL REFERENCES calendar_folders(id) ON DELETE CASCADE,
+  server_id TEXT NOT NULL,
+  name      TEXT NOT NULL,                         -- the CalDAV resource name, from server_id
+  uid       TEXT NOT NULL,
+  etag      TEXT NOT NULL,
+  ics       BLOB NOT NULL,
+  staged    INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (folder_id, server_id, staged)
+);
+CREATE INDEX calendar_events_name ON calendar_events(folder_id, name) WHERE staged = 0;
+
+ALTER TABLE accounts ADD COLUMN calendar_folders_kept INTEGER NOT NULL DEFAULT 0;
+`,
 }

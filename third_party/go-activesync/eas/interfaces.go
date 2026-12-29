@@ -48,6 +48,9 @@ type EmailClient interface {
 // CalendarClient covers calendar sync, event CRUD, and meeting-response.
 type CalendarClient interface {
 	SyncCalendar(ctx context.Context, folderID string, opts CalendarSyncOptions) (*CalendarSyncResult, error)
+	// SyncCalendarFolder is one Sync round trip from the stored key with a spec-conform
+	// first request (easbridge patch 16).
+	SyncCalendarFolder(ctx context.Context, folderID string) (*CalendarSyncResult, error)
 	CreateEvent(ctx context.Context, folderID string, draft EventDraft) (string, error)
 	UpdateEvent(ctx context.Context, folderID, serverID string, draft EventDraft) error
 	DeleteEvent(ctx context.Context, folderID, serverID string) error

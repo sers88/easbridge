@@ -210,12 +210,49 @@ func (c *httpClient) syncCalendarOnce(ctx context.Context, folderID string, opts
 	return out, nil
 }
 
-func parseEventFromCommand(el *wbxml.Element) EventItem {
-	out := EventItem{}
-	if id := el.Find("ServerId"); id != nil {
-		out.ServerID = id.TextContent()
+// SyncCalendarFolder is one Sync round trip for a calendar folder from the stored key,
+// through genericSyncFolder (easbridge patch 16): the request for a first SyncKey (key
+// "0") holds the key and the collection only, as patch 15 did for Contacts. SyncCalendar
+// sends GetChanges, DeletesAsMoves, WindowSize and a FilterType with key "0" too, which
+// MS-ASCMD 2.2.3.84 answers with status 4, and it makes a second call on its own. No
+// FilterType is sent: a calendar folder without one returns every item. The result's
+// SyncKey is the key the server issued; the caller commits it.
+func (c *httpClient) SyncCalendarFolder(ctx context.Context, folderID string) (*CalendarSyncResult, error) {
+	if folderID == "" {
+		return nil, errors.New("eas: SyncCalendarFolder: folderID is required")
 	}
-	app := el.Find("ApplicationData")
+	out := &CalendarSyncResult{}
+	key, more, err := c.genericSyncFolder(ctx, folderID,
+		func(id string, app *wbxml.Element) {
+			out.Added = append(out.Added, parseEventItem(id, app))
+		},
+		func(id string, app *wbxml.Element) {
+			out.Changed = append(out.Changed, parseEventItem(id, app))
+		},
+		func(id string) {
+			out.Deleted = append(out.Deleted, id)
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+	out.SyncKey = key
+	out.MoreAvailable = more
+	return out, nil
+}
+
+func parseEventFromCommand(el *wbxml.Element) EventItem {
+	id := ""
+	if sid := el.Find("ServerId"); sid != nil {
+		id = sid.TextContent()
+	}
+	return parseEventItem(id, el.Find("ApplicationData"))
+}
+
+// parseEventItem reads one event's ApplicationData (easbridge patch 16: shared by
+// SyncCalendar and SyncCalendarFolder).
+func parseEventItem(serverID string, app *wbxml.Element) EventItem {
+	out := EventItem{ServerID: serverID}
 	if app == nil {
 		return out
 	}
@@ -228,12 +265,25 @@ func parseEventFromCommand(el *wbxml.Element) EventItem {
 		case wbxml.PageCalendar:
 			parseCalendarField(&out, ce)
 		case wbxml.PageAirSyncBase:
-			if ce.Name == "Body" {
+			switch ce.Name {
+			case "Body":
 				parseEventBody(&out, ce)
+			case "Location":
+				// Protocol 16.x moves the location to airsyncbase:Location, a container
+				// (easbridge patch 16).
+				out.Location = locationDisplayName(ce)
 			}
 		}
 	}
 	return out
+}
+
+// locationDisplayName reads the DisplayName of an airsyncbase:Location (protocol 16.x).
+func locationDisplayName(el *wbxml.Element) string {
+	if d := el.Find("DisplayName"); d != nil {
+		return d.TextContent()
+	}
+	return ""
 }
 
 func parseCalendarField(out *EventItem, el *wbxml.Element) {

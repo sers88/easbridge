@@ -726,7 +726,7 @@ func TestPurgeContactDataAndDirectoryData(t *testing.T) {
 	}
 }
 
-func TestMigrationsAddTheTablesToACopyOfASchema5DatabaseAndGoStraightTo8(t *testing.T) {
+func TestMigrationsAddTheTablesToACopyOfASchema5DatabaseAndGoStraightToTheLatest(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "data")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -766,7 +766,7 @@ func TestMigrationsAddTheTablesToACopyOfASchema5DatabaseAndGoStraightTo8(t *test
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if v, _ := db.SchemaVersion(); v != 8 || len(migrations) != 8 {
+	if v, _ := db.SchemaVersion(); v != 9 || len(migrations) != 9 {
 		t.Fatalf("schema version %d, %d migrations; want 8 (0.2.0 and 0.2.1 never ran against a schema 5 database: it goes to 8 directly)", v, len(migrations))
 	}
 	acct, err := db.Account("a@corp.example")

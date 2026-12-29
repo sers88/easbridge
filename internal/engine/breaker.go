@@ -293,6 +293,14 @@ func (g *guard) SyncContacts(ctx context.Context, folderID, key string) (*upstre
 	return r, g.post(err)
 }
 
+func (g *guard) SyncCalendar(ctx context.Context, folderID, key string) (*upstream.CalendarDelta, error) {
+	if err := g.pre(); err != nil {
+		return nil, err
+	}
+	r, err := g.Mailbox.SyncCalendar(ctx, folderID, key)
+	return r, g.post(err)
+}
+
 // SearchDirectory differs from the other calls in one way: a Search status of the
 // protocol (3, 7, 10: an error or a time-out on the server's side) is the directory's
 // own trouble, which its loop answers with a back-off of its own; it must not pause the

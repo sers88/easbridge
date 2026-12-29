@@ -32,7 +32,8 @@ func downgradeTo(t *testing.T, dir string, version int) {
 		t.Fatal(err)
 	}
 	defer raw.Close()
-	var qs []string
+	// Schema 9 (the calendar) goes first, whatever the target.
+	qs := []string{`DROP TABLE calendar_events`, `DROP TABLE calendar_folders`, `ALTER TABLE accounts DROP COLUMN calendar_folders_kept`}
 	qs = append(qs, `ALTER TABLE accounts DROP COLUMN contact_folders_kept`)
 	if version <= 6 {
 		qs = append(qs, `DROP TABLE directory_sweep_queue`, `DROP TABLE directory_sweep`,

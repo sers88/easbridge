@@ -54,7 +54,7 @@ func downgradeTo(t *testing.T, dir string, version int) {
 
 // reopen stops the engines, optionally rewinds the database to an older schema, and starts a
 // new manager over it with the contacts feature on or off (the settings of restart).
-func (e *env) reopen(schema int, contacts bool) {
+func (e *env) reopen(schema int, contacts bool, mods ...func(*engine.Config)) {
 	e.t.Helper()
 	e.mgr.Close()
 	if schema > 0 {
@@ -76,6 +76,9 @@ func (e *env) reopen(schema int, contacts bool) {
 		Backoff: func(int) time.Duration { return 15 * time.Millisecond }, Clock: e.clock.Now, CallTimeout: 10 * time.Second,
 		BreakerBase: time.Microsecond, BreakerMax: 4 * time.Microsecond,
 		ContactsEnabled: contacts, ContactsInterval: 60 * time.Millisecond,
+	}
+	for _, m := range mods {
+		m(&cfg)
 	}
 	log := logx.New(logx.Options{Level: slog.LevelDebug, Writer: e.logs})
 	e.mgr = engine.NewManager(cfg, log, e.db, e.srv.Factory(4096), func(u string) bool { return u == testUser })

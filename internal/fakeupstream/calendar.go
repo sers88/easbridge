@@ -4,20 +4,218 @@ package fakeupstream
 
 import (
 	"context"
+	"fmt"
+	"sort"
 
 	"easbridge/internal/upstream"
 )
 
-// SyncCalendar implements upstream.Mailbox. The fake Exchange has no calendar folders
-// yet (the engine does not sync calendars before the second part of ADR-0017 of the
-// fork owner); every folder is unknown, as for a contacts folder that does not exist.
+// Calendar folders of the fake Exchange (ADR-0017 of the fork owner): ordinary folders of
+// type 8 or 13 in the hierarchy whose items are events, synced with the key discipline of
+// the Contacts folders.
+
+// EAS folder types of the Calendar class.
+const (
+	TypeCalendar     = 8
+	TypeUserCalendar = 13
+)
+
+type calendarFolder struct {
+	items         map[string]*upstream.Event
+	keys          map[string]*cSnap
+	serial        int
+	invalidBefore int
+}
+
+func esig(e *upstream.Event) string { return fmt.Sprintf("%#v", *e) }
+
+func (s *Server) calendarFolderLocked(user, folderID string) *calendarFolder {
+	kf := calendarOf(s.acct(user), folderID)
+	if kf == nil {
+		panic("fakeupstream: no calendar folder " + folderID)
+	}
+	return kf
+}
+
+// calendarOf returns the events of a calendar folder, created empty on first use for a
+// folder of the hierarchy of type 8 or 13 (the Calendar of every new user), nil for any
+// other folder.
+func calendarOf(a *account, folderID string) *calendarFolder {
+	if kf := a.calendars[folderID]; kf != nil {
+		return kf
+	}
+	f := a.folders[folderID]
+	if f == nil || (f.typ != TypeCalendar && f.typ != TypeUserCalendar) {
+		return nil
+	}
+	if a.calendars == nil {
+		a.calendars = map[string]*calendarFolder{}
+	}
+	kf := &calendarFolder{items: map[string]*upstream.Event{}, keys: map[string]*cSnap{}}
+	a.calendars[folderID] = kf
+	return kf
+}
+
+// AddCalendarFolder creates a calendar folder (type 8 or 13) and returns its ServerId.
+func (s *Server) AddCalendarFolder(user, name string, typ int) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a := s.acct(user)
+	f := s.addFolderLocked(a, "0", name, typ)
+	if a.calendars == nil {
+		a.calendars = map[string]*calendarFolder{}
+	}
+	a.calendars[f.id] = &calendarFolder{items: map[string]*upstream.Event{}, keys: map[string]*cSnap{}}
+	return f.id
+}
+
+// AddEvent puts an event into a calendar folder and returns its ServerId.
+func (s *Server) AddEvent(user, folderID string, e upstream.Event) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kf := s.calendarFolderLocked(user, folderID)
+	a := s.acct(user)
+	if e.ServerID == "" {
+		a.nextItem++
+		e.ServerID = fmt.Sprintf("%s:%d", folderID, a.nextItem)
+	}
+	cp := e
+	kf.items[e.ServerID] = &cp
+	s.notifyLocked()
+	return e.ServerID
+}
+
+// UpdateEvent replaces an event (as if edited in Outlook).
+func (s *Server) UpdateEvent(user, folderID, id string, e upstream.Event) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kf := s.calendarFolderLocked(user, folderID)
+	e.ServerID = id
+	cp := e
+	kf.items[id] = &cp
+	s.notifyLocked()
+}
+
+// DeleteEvent removes an event.
+func (s *Server) DeleteEvent(user, folderID, id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.calendarFolderLocked(user, folderID).items, id)
+	s.notifyLocked()
+}
+
+// ResetCalendarFolder invalidates every Sync key of a calendar folder.
+func (s *Server) ResetCalendarFolder(user, folderID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kf := s.calendarFolderLocked(user, folderID)
+	kf.invalidBefore = kf.serial + 1
+	s.notifyLocked()
+}
+
+func (kf *calendarFolder) issue(known map[string]string, folderID string) string {
+	kf.serial++
+	key := fmt.Sprintf("%s-k%d", folderID, kf.serial)
+	cp := make(map[string]string, len(known))
+	for k, v := range known {
+		cp[k] = v
+	}
+	kf.keys[key] = &cSnap{serial: kf.serial, known: cp}
+	return key
+}
+
+// SyncCalendar implements upstream.Mailbox.
 func (m *Mailbox) SyncCalendar(ctx context.Context, folderID, key string) (*upstream.CalendarDelta, error) {
 	if err := m.gate(ctx, "SyncCalendar", folderID); err != nil {
 		return nil, err
 	}
-	if _, err := m.enter("SyncCalendar"); err != nil {
+	a, err := m.enter("SyncCalendar")
+	if err != nil {
 		return nil, err
 	}
-	m.srv.mu.Unlock()
-	return nil, &upstream.StatusError{Op: "Sync", Code: 8, Perm: true, Reason: "folder not found"}
+	defer m.srv.mu.Unlock()
+	kf := calendarOf(a, folderID)
+	if kf == nil {
+		return nil, &upstream.StatusError{Op: "Sync", Code: 8, Perm: true, Reason: "folder not found"}
+	}
+	if key == "0" || key == "" {
+		return &upstream.CalendarDelta{NewKey: kf.issue(map[string]string{}, folderID)}, nil
+	}
+	snap := kf.keys[key]
+	if snap == nil || snap.serial < kf.invalidBefore {
+		return &upstream.CalendarDelta{NewKey: kf.issue(map[string]string{}, folderID), Reset: true}, nil
+	}
+	var adds, changes, deletes []string
+	for id, e := range kf.items {
+		old, ok := snap.known[id]
+		switch {
+		case !ok:
+			adds = append(adds, id)
+		case old != esig(e):
+			changes = append(changes, id)
+		}
+	}
+	for id := range snap.known {
+		if _, ok := kf.items[id]; !ok {
+			deletes = append(deletes, id)
+		}
+	}
+	sort.Strings(adds)
+	sort.Strings(changes)
+	sort.Strings(deletes)
+	w := m.srv.Window
+	if w <= 0 {
+		w = 5
+	}
+	next := make(map[string]string, len(snap.known))
+	for k, v := range snap.known {
+		next[k] = v
+	}
+	d := &upstream.CalendarDelta{}
+	n := 0
+	take := func() bool {
+		if n >= w {
+			d.MoreAvailable = true
+			return false
+		}
+		n++
+		return true
+	}
+	for _, id := range adds {
+		if !take() {
+			break
+		}
+		d.Added = append(d.Added, *kf.items[id])
+		next[id] = esig(kf.items[id])
+	}
+	for _, id := range changes {
+		if !take() {
+			break
+		}
+		d.Changed = append(d.Changed, *kf.items[id])
+		next[id] = esig(kf.items[id])
+	}
+	for _, id := range deletes {
+		if !take() {
+			break
+		}
+		d.Deleted = append(d.Deleted, id)
+		delete(next, id)
+	}
+	d.NewKey = kf.issue(next, folderID)
+	return d, nil
+}
+
+// DefaultCalendar returns the ServerId of the user's Calendar folder (type 8), "" when
+// there is none.
+func (s *Server) DefaultCalendar(user string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a := s.acct(user)
+	for _, id := range a.order {
+		if f := a.folders[id]; f != nil && f.typ == TypeCalendar {
+			return id
+		}
+	}
+	return ""
 }

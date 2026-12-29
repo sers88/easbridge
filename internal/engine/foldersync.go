@@ -16,6 +16,7 @@ func (a *Account) resumeFromStore() {
 	a.markAllDirty()
 	a.wakeFetch()
 	a.resumeContacts()
+	a.resumeCalendar()
 }
 
 // doFolderSync runs FolderSync and commits the hierarchy together with its key.
@@ -41,6 +42,20 @@ func (a *Account) doFolderSync() {
 			key = "0"
 		}
 	}
+	if a.cfg.CalendarEnabled && key != "0" {
+		// The same for the calendar folders: a hierarchy taken with the calendar off
+		// dropped them, and an incremental FolderSync never mentions them.
+		kept, err := a.st.CalendarFoldersKept()
+		if err != nil {
+			a.log.Error("read the calendar folder marker", "err", err)
+			a.folderFailed()
+			return
+		}
+		if !kept {
+			a.log.Info("the calendar is on and the stored folder hierarchy was taken without the calendar folders: reading the hierarchy again in full, once")
+			key = "0"
+		}
+	}
 	ctx, cancel := a.callCtx()
 	delta, err := a.upstream().FolderSync(ctx, key)
 	cancel()
@@ -54,6 +69,7 @@ func (a *Account) doFolderSync() {
 	}
 	var diff store.FolderDiff
 	var cdiff store.ContactFolderDiff
+	var kdiff store.CalendarFolderDiff
 	_, err = a.commit(nil, func(tx *store.Tx) error {
 		var adds, ups []store.FolderInput
 		for _, f := range delta.Added {
@@ -76,6 +92,14 @@ func (a *Account) doFolderSync() {
 		// Recorded with the key it belongs to: with the feature off the next hierarchy
 		// drops the Contacts folders again, and turning it on later reads it once more.
 		if err := tx.SetContactFoldersKept(a.cfg.ContactsEnabled); err != nil {
+			return err
+		}
+		if a.cfg.CalendarEnabled {
+			if kdiff, err = tx.ApplyCalendarFolders(adds, ups, delta.Deleted, delta.Full); err != nil {
+				return err
+			}
+		}
+		if err := tx.SetCalendarFoldersKept(a.cfg.CalendarEnabled); err != nil {
 			return err
 		}
 		if err := tx.SetFolderSyncKey(delta.NewKey); err != nil {
@@ -101,7 +125,11 @@ func (a *Account) doFolderSync() {
 	if a.cfg.ContactsEnabled {
 		a.log.Info("folder sync done", "folders_added", len(diff.Added), "folders_removed", len(diff.Removed),
 			"folders_changed", len(diff.Changed), "full", delta.Full, "contact_folders_added", len(cdiff.Added), "contact_folders_removed", len(cdiff.Removed))
-	} else {
+	}
+	if a.cfg.CalendarEnabled {
+		a.log.Info("calendar folders in the hierarchy", "calendar_folders_added", len(kdiff.Added), "calendar_folders_removed", len(kdiff.Removed))
+	}
+	if !a.cfg.ContactsEnabled {
 		a.log.Info("folder sync done", "folders_added", len(diff.Added), "folders_removed", len(diff.Removed),
 			"folders_changed", len(diff.Changed), "full", delta.Full)
 	}
@@ -114,6 +142,7 @@ func (a *Account) doFolderSync() {
 		a.markDirty(f.ID)
 	}
 	a.contactFoldersChanged(cdiff)
+	a.calendarFoldersChanged(kdiff)
 	a.signalClean()
 }
 

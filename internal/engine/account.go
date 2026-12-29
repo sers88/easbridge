@@ -117,6 +117,12 @@ type Config struct {
 	ContactsInterval time.Duration
 	// Directory tunes the Global Address List lookups (directory.go).
 	Directory DirectoryConfig
+
+	// CalendarEnabled switches the read-only calendar on: the calendar folders (types 8
+	// and 13) are kept and synced. Off, the engine does nothing about calendars.
+	CalendarEnabled bool
+	// CalendarInterval is how often each calendar folder is synced.
+	CalendarInterval time.Duration
 }
 
 // DirectoryConfig tunes the directory (docs/DESIGN-contacts.md section 4).
@@ -310,6 +316,9 @@ func (c Config) withDefaults() Config {
 	if c.ContactsInterval == 0 {
 		c.ContactsInterval = 30 * time.Minute
 	}
+	if c.CalendarInterval == 0 {
+		c.CalendarInterval = 15 * time.Minute
+	}
 	c.Directory = c.Directory.withDefaults()
 	if !c.ContactsEnabled {
 		c.Directory.Domains = nil // the directory needs the contacts feature
@@ -407,6 +416,8 @@ type Account struct {
 
 	// contacts: the sync schedule of the Contacts folders (contacts.go), guarded by wmu.
 	cstate map[int64]*contactState
+	// kstate is the sync schedule of the calendar folders (calendar.go), guarded by wmu.
+	kstate map[int64]*contactState
 	// dirWake wakes the directory loop when new candidates may exist (directory.go).
 	dirWake chan struct{}
 	// dirFailures counts failed searches in a row (the back-off), dirRetryAt is the
@@ -438,6 +449,7 @@ func newAccount(m *Manager, st *store.Account, up upstream.Mailbox, sum auth.Sum
 		inflight:       map[string]bool{},
 		fetchRetry:     map[string]fetchHold{},
 		cstate:         map[int64]*contactState{},
+		kstate:         map[int64]*contactState{},
 		dirWake:        make(chan struct{}, 1),
 		sessions:       map[int]func(){},
 		wantFolderSync: true,
@@ -912,6 +924,11 @@ func (a *Account) step() (did bool) {
 		return true
 	}
 
+	// 4c. One Sync batch for a calendar folder that is due (after the contacts).
+	if a.calendarStep(now) {
+		return true
+	}
+
 	// 5. Maintenance.
 	a.wmu.Lock()
 	due := !now.Before(a.nextHousekeep)
@@ -969,6 +986,9 @@ func (a *Account) sleep() {
 	consider(a.outboxRetryAt)
 	for _, cs := range a.cstate {
 		consider(cs.wakeAt())
+	}
+	for _, ks := range a.kstate {
+		consider(ks.wakeAt())
 	}
 	if until, _, _ := a.brk.state(); !until.IsZero() {
 		consider(until) // the breaker is open: wake when it closes

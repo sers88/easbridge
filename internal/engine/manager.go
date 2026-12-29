@@ -460,6 +460,8 @@ type AccountStatus struct {
 	FolderProgress []FolderStatus `json:"folder_progress"`
 	// Contacts is present when the contacts feature is on: counts only.
 	Contacts *ContactsStatus `json:"contacts,omitempty"`
+	// Calendar is present when the calendar is on: counts only.
+	Calendar *CalendarStatus `json:"calendar,omitempty"`
 }
 
 // ContactsStatus is the content-free state of the contacts feature for /healthz: whether
@@ -561,6 +563,9 @@ func (m *Manager) Status() Status {
 		if m.cfg.ContactsEnabled {
 			as.Contacts = a.contactsStatus()
 		}
+		if m.cfg.CalendarEnabled {
+			as.Calendar = a.calendarStatus()
+		}
 		st.Accounts = append(st.Accounts, as)
 	}
 	return st
@@ -622,6 +627,9 @@ func (m *Manager) wipeCore(from *Account, ack upstream.Mailbox, accountOnly bool
 	for _, a := range accts {
 		if _, err := a.st.Update(nil, func(tx *store.Tx) error { return tx.DeleteContactData() }); err != nil {
 			m.log.Error("deleting the contacts of a wiped mailbox failed", "err", err)
+		}
+		if _, err := a.st.Update(nil, func(tx *store.Tx) error { return tx.DeleteCalendarData() }); err != nil {
+			m.log.Error("deleting the calendar of a wiped mailbox failed", "err", err)
 		}
 	}
 	if from != nil {

@@ -211,7 +211,8 @@ type account struct {
 	holdCopies     bool
 	held           []func()
 	policySerial   int
-	contacts       map[string]*contactFolder // Contacts folders by ServerId (contacts.go)
+	contacts       map[string]*contactFolder  // Contacts folders by ServerId (contacts.go)
+	calendars      map[string]*calendarFolder // calendar folders by ServerId (calendar.go)
 }
 
 // AddUser creates a mailbox with the standard folders (Inbox, Drafts, Deleted

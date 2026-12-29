@@ -62,9 +62,9 @@ type Config struct {
 	AllowAnyBind bool
 	// imapDerived, smtpDerived and carddavDerived say that the listener's address came from
 	// the defaults and not from its own variable.
-	imapDerived, smtpDerived, carddavDerived bool
-	TLSCert                                  string
-	TLSKey                                   string
+	imapDerived, smtpDerived, carddavDerived, caldavDerived bool
+	TLSCert                                                 string
+	TLSKey                                                  string
 	// TLSCertSet and TLSKeySet say that the variable was given (the defaults are paths a
 	// provided certificate may be found at). Without either, and without files at the
 	// default paths, the bridge makes its own certificate (internal/tlsauto).
@@ -98,6 +98,16 @@ type Config struct {
 	// ContactsInterval is how often the Contacts folders are synced (polling; they
 	// are not part of Ping).
 	ContactsInterval time.Duration
+
+	// Calendar (EASBRIDGE_CALENDAR=on|off, default off) switches the read-only calendar
+	// (ADR-0017 of the fork owner): the calendar folders are synced and served by CalDAV.
+	Calendar bool
+	// CalDAVAddr is where the read-only CalDAV listener binds (TLS, the certificate of
+	// IMAP and SMTP). Empty: the calendar is off. With Calendar on and no variable it
+	// follows ListenIP on port 8444; it must differ from the other listeners.
+	CalDAVAddr string
+	// CalendarInterval is how often the calendar folders are synced.
+	CalendarInterval time.Duration
 	// DirectoryDomains are the domains whose addresses are looked up in the Global
 	// Address List, one search at a time (docs/DESIGN-contacts.md). Empty turns the
 	// directory off: EASBRIDGE_DIRECTORY_DOMAINS=none, or no allowed user has a
@@ -162,6 +172,9 @@ const (
 	EnvEASCAFile        = "EASBRIDGE_EAS_CA_FILE"
 	EnvCardDAVAddr      = "EASBRIDGE_CARDDAV_ADDR"
 	EnvContactsInterval = "EASBRIDGE_CONTACTS_INTERVAL"
+	EnvCalendar         = "EASBRIDGE_CALENDAR"
+	EnvCalDAVAddr       = "EASBRIDGE_CALDAV_ADDR"
+	EnvCalendarInterval = "EASBRIDGE_CALENDAR_INTERVAL"
 	EnvDirectoryDomains = "EASBRIDGE_DIRECTORY_DOMAINS"
 	EnvDirectoryLookups = "EASBRIDGE_DIRECTORY_LOOKUPS_PER_HOUR"
 	EnvDirectoryRefresh = "EASBRIDGE_DIRECTORY_REFRESH"
@@ -199,6 +212,7 @@ func Defaults() *Config {
 		Contacts:           true,
 
 		ContactsInterval:        30 * time.Minute,
+		CalendarInterval:        15 * time.Minute,
 		DirectoryLookupsPerHour: 60,
 		DirectoryRefresh:        30 * 24 * time.Hour,
 		DirectoryFullInterval:   720 * time.Hour,
@@ -211,6 +225,8 @@ func Defaults() *Config {
 const (
 	MinContactsInterval = 5 * time.Minute
 	MaxContactsInterval = 24 * time.Hour
+	MinCalendarInterval = 5 * time.Minute
+	MaxCalendarInterval = 24 * time.Hour
 	MinDirectoryRefresh = 24 * time.Hour
 	MaxDirectoryRefresh = 365 * 24 * time.Hour
 	// MinFullInterval is the least time between the end of a full sweep and the start of
@@ -343,6 +359,7 @@ func Load(getenv func(string) string) (*Config, error) {
 	str(EnvUpstream, &c.Upstream)
 	str(EnvFakeControl, &c.FakeControlAddr)
 	str(EnvCardDAVAddr, &c.CardDAVAddr)
+	str(EnvCalDAVAddr, &c.CalDAVAddr)
 	str(EnvContactsBookName, &c.ContactsBookName)
 	str(EnvDirectoryBook, &c.DirectoryBookName)
 
@@ -376,6 +393,16 @@ func Load(getenv func(string) string) (*Config, error) {
 	if !c.Contacts && c.CardDAVAddr != "" {
 		bad(EnvContacts, fmt.Errorf("off, but %s is set (%s): remove one of them", EnvCardDAVAddr, c.CardDAVAddr))
 	}
+	switch v := strings.ToLower(strings.TrimSpace(getenv(EnvCalendar))); v {
+	case "", "off":
+	case "on":
+		c.Calendar = true
+	default:
+		bad(EnvCalendar, fmt.Errorf("want on or off, got %q", getenv(EnvCalendar)))
+	}
+	if !c.Calendar && c.CalDAVAddr != "" {
+		bad(EnvCalendar, fmt.Errorf("off, but %s is set (%s): set %s=on or remove it", EnvCalDAVAddr, c.CalDAVAddr, EnvCalendar))
+	}
 	// The listeners without an address of their own take it from the defaults.
 	derive := func(addr *string, port string, flag *bool) {
 		if *addr != "" {
@@ -392,6 +419,9 @@ func Load(getenv func(string) string) (*Config, error) {
 	derive(&c.SMTPAddr, DefaultSMTPPort, &c.smtpDerived)
 	if c.Contacts {
 		derive(&c.CardDAVAddr, DefaultCardDAVPort, &c.carddavDerived)
+	}
+	if c.Calendar {
+		derive(&c.CalDAVAddr, DefaultCalDAVPort, &c.caldavDerived)
 	}
 	if v := strings.TrimSpace(getenv(EnvLogLevel)); v != "" {
 		if err := c.LogLevel.UnmarshalText([]byte(v)); err != nil {
@@ -424,6 +454,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		{EnvAuthFailCooldown, &c.AuthFailCooldown, time.Second, 24 * time.Hour},
 		{EnvEngineGrace, &c.EngineGrace, 0, 7 * 24 * time.Hour},
 		{EnvContactsInterval, &c.ContactsInterval, MinContactsInterval, MaxContactsInterval},
+		{EnvCalendarInterval, &c.CalendarInterval, MinCalendarInterval, MaxCalendarInterval},
 		{EnvDirectoryRefresh, &c.DirectoryRefresh, MinDirectoryRefresh, MaxDirectoryRefresh},
 		{EnvDirectoryFullInt, &c.DirectoryFullInterval, MinFullInterval, MaxFullInterval},
 	} {
@@ -621,6 +652,10 @@ func validDomain(d string) bool {
 // a CardDAV address is configured.
 func (c *Config) ContactsEnabled() bool { return c.CardDAVAddr != "" }
 
+// CalendarEnabled reports whether the read-only calendar is on: exactly when the CalDAV
+// listener has an address.
+func (c *Config) CalendarEnabled() bool { return c.CalDAVAddr != "" }
+
 // DirectoryEnabled reports whether directory lookups run: contacts are on and at
 // least one domain is configured.
 func (c *Config) DirectoryEnabled() bool { return c.ContactsEnabled() && len(c.DirectoryDomains) > 0 }
@@ -705,6 +740,17 @@ func (c *Config) validate() error {
 			for _, o := range []struct{ name, addr string }{{EnvIMAPAddr, c.IMAPAddr}, {EnvSMTPAddr, c.SMTPAddr}, {EnvHealthAddr, c.HealthAddr}} {
 				if sameListener(c.CardDAVAddr, o.addr) {
 					add("%s: %q is the address of %s; the CardDAV listener needs an address of its own", EnvCardDAVAddr, c.CardDAVAddr, o.name)
+				}
+			}
+		}
+	}
+	if c.CalDAVAddr != "" {
+		if err := c.checkBindUnless(c.caldavDerived, EnvCalDAVAddr, c.CalDAVAddr); err != nil {
+			errs = append(errs, err)
+		} else {
+			for _, o := range []struct{ name, addr string }{{EnvIMAPAddr, c.IMAPAddr}, {EnvSMTPAddr, c.SMTPAddr}, {EnvHealthAddr, c.HealthAddr}, {EnvCardDAVAddr, c.CardDAVAddr}} {
+				if o.addr != "" && sameListener(c.CalDAVAddr, o.addr) {
+					add("%s: %q is the address of %s; the CalDAV listener needs an address of its own", EnvCalDAVAddr, c.CalDAVAddr, o.name)
 				}
 			}
 		}

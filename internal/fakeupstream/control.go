@@ -277,6 +277,30 @@ func (s *Server) ControlHandler() http.Handler {
 		}
 		reply(w, map[string]string{"id": s.AddContact(user, fid, c)})
 	})
+	mux.HandleFunc("/event", func(w http.ResponseWriter, r *http.Request) {
+		// An event in the user's Calendar folder (type 8), added or, with id, replaced.
+		user := r.URL.Query().Get("user")
+		if s.acct(user) == nil {
+			bad(w, "unknown user")
+			return
+		}
+		fid := s.DefaultCalendar(user)
+		if fid == "" {
+			bad(w, "the user has no Calendar folder")
+			return
+		}
+		var e upstream.Event
+		if err := json.NewDecoder(r.Body).Decode(&e); err != nil {
+			bad(w, "bad event: "+err.Error())
+			return
+		}
+		if id := r.URL.Query().Get("id"); id != "" {
+			s.UpdateEvent(user, fid, id, e)
+			reply(w, map[string]string{"id": id})
+			return
+		}
+		reply(w, map[string]string{"id": s.AddEvent(user, fid, e)})
+	})
 	mux.HandleFunc("/contact-delete", func(w http.ResponseWriter, r *http.Request) {
 		fid, ok := folder(w, r)
 		if !ok {

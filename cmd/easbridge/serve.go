@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"easbridge/internal/caldav"
 	"easbridge/internal/carddav"
 	"easbridge/internal/config"
 	"easbridge/internal/easupstream"
@@ -47,6 +48,8 @@ type serveHooks struct {
 	onListening func(imap, smtp, health string)
 	// onCardDAV is called with the bound CardDAV address when the contacts feature is on.
 	onCardDAV func(addr string)
+	// onCalDAV is called with the bound CalDAV address when the calendar is on.
+	onCalDAV func(addr string)
 	// interfaces replaces the real network interfaces for the listen checks (tests).
 	interfaces config.InterfaceLister
 	// tlsNow and tlsEvery replace the clock of the automatic certificate and how often it is
@@ -85,6 +88,14 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger, hooks *ser
 	}
 
 	removeStaleContactData(cfg, db, log)
+	if !cfg.CalendarEnabled() {
+		// Turning the calendar off removes what it stored (a cache Exchange can rebuild).
+		if n, err := db.PurgeCalendarData(); err != nil {
+			log.Error("removing the calendar data of an earlier run failed", "err", err)
+		} else if n > 0 {
+			log.Info("the calendar is off: the calendar data of an earlier run was removed", "calendar_folders", n)
+		}
+	}
 
 	factory, closeUpstream, err := newUpstream(cfg, log)
 	if err != nil {
@@ -119,7 +130,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger, hooks *ser
 
 	imapSrv := imapd.NewServer(mgr, log)
 	smtpSrv := smtpd.NewServer(mgr, log, cfg.MaxMessageBytes, "easbridge")
-	var imapUp, smtpUp, carddavUp atomic.Bool
+	var imapUp, smtpUp, carddavUp, caldavUp atomic.Bool
 
 	imapLn, err := tls.Listen("tcp", cfg.IMAPAddr, tlsCfg)
 	if err != nil {
@@ -169,8 +180,36 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger, hooks *ser
 		})
 	}
 
+	var calLn net.Listener
+	var calSrv *caldav.Server
+	if cfg.CalendarEnabled() {
+		calLn, err = net.Listen("tcp", cfg.CalDAVAddr)
+		if err != nil {
+			imapLn.Close()
+			smtpLn.Close()
+			healthLn.Close()
+			if davLn != nil {
+				davLn.Close()
+			}
+			return fmt.Errorf("CalDAV listener: %w", err)
+		}
+		hooks.at("caldav listener", calLn.Addr().String())
+		calSrv = caldav.New(caldav.Options{
+			Login: func(ctx context.Context, user, pass string) (string, error) {
+				a, err := mgr.Login(ctx, user, pass)
+				if err != nil {
+					return "", err
+				}
+				return a.User(), nil
+			},
+			Ready: func(ctx context.Context, user string) { mgr.WaitHierarchy(ctx, user, 15*time.Second) },
+			DB:    mgr.DB,
+			Log:   log,
+		})
+	}
+
 	var wg sync.WaitGroup
-	errc := make(chan error, 4)
+	errc := make(chan error, 5)
 	run := func(name string, up *atomic.Bool, f func() error) {
 		wg.Add(1)
 		go func() {
@@ -193,7 +232,10 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger, hooks *ser
 	if davSrv != nil {
 		run("CardDAV", &carddavUp, func() error { return davSrv.ServeTLS(davLn, tlsCfg) })
 	}
-	healthSrv := &http.Server{Handler: healthHandler(mgr, &imapUp, &smtpUp, davSrv != nil, &carddavUp, tlsInfo), ReadHeaderTimeout: 5 * time.Second}
+	if calSrv != nil {
+		run("CalDAV", &caldavUp, func() error { return calSrv.ServeTLS(calLn, tlsCfg) })
+	}
+	healthSrv := &http.Server{Handler: healthHandler(mgr, &imapUp, &smtpUp, davSrv != nil, &carddavUp, calSrv != nil, &caldavUp, tlsInfo), ReadHeaderTimeout: 5 * time.Second}
 	run("health", nil, func() error { return healthSrv.Serve(healthLn) })
 
 	log.Info(cfg.ListenMode(), "imap", imapLn.Addr().String(), "smtp", smtpLn.Addr().String(), "health", healthLn.Addr().String())
@@ -208,6 +250,12 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger, hooks *ser
 			"directory_full_sweep", cfg.DirectoryFull, "directory_full_interval", cfg.DirectoryFullInterval.String())
 		if hooks != nil && hooks.onCardDAV != nil {
 			hooks.onCardDAV(davLn.Addr().String())
+		}
+	}
+	if calLn != nil {
+		log.Info("the calendar is on: read-only CalDAV", "caldav", calLn.Addr().String(), "calendar_interval", cfg.CalendarInterval.String())
+		if hooks != nil && hooks.onCalDAV != nil {
+			hooks.onCalDAV(calLn.Addr().String())
 		}
 	}
 	log.Info("easbridge started", "version", version.Version, "imap", imapLn.Addr().String(), "smtp", smtpLn.Addr().String(),
@@ -231,6 +279,12 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger, hooks *ser
 	smtpSrv.Close()
 	if davSrv != nil {
 		davSrv.Close()
+	}
+	if calSrv != nil {
+		calSrv.Close()
+	}
+	if calLn != nil {
+		calLn.Close()
 	}
 	// Close the listeners themselves as well. A server that is told to close before its goroutine
 	// has reached Serve does not always close the listener it is then given (go-smtp's Serve, after
@@ -271,6 +325,10 @@ func engineConfig(c *config.Config) engine.Config {
 				Full: c.DirectoryFull, FullInterval: c.DirectoryFullInterval,
 			}
 		}
+	}
+	if c.CalendarEnabled() {
+		ec.CalendarEnabled = true
+		ec.CalendarInterval = c.CalendarInterval
 	}
 	return ec
 }

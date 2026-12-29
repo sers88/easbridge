@@ -20,7 +20,7 @@ import (
 
 // healthHandler serves /healthz: engine state and listener liveness, no mailbox
 // content (DESIGN section 6).
-func healthHandler(mgr *engine.Manager, imapUp, smtpUp *atomic.Bool, contacts bool, carddavUp *atomic.Bool, tlsi *tlsInfo) http.Handler {
+func healthHandler(mgr *engine.Manager, imapUp, smtpUp *atomic.Bool, contacts bool, carddavUp *atomic.Bool, calendar bool, caldavUp *atomic.Bool, tlsi *tlsInfo) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		st := mgr.Status()
@@ -34,9 +34,12 @@ func healthHandler(mgr *engine.Manager, imapUp, smtpUp *atomic.Bool, contacts bo
 		if contacts {
 			body["carddav_listening"] = carddavUp.Load()
 		}
+		if calendar {
+			body["caldav_listening"] = caldavUp.Load()
+		}
 		code := http.StatusOK
 		switch {
-		case !imapUp.Load() || !smtpUp.Load() || (contacts && !carddavUp.Load()):
+		case !imapUp.Load() || !smtpUp.Load() || (contacts && !carddavUp.Load()) || (calendar && !caldavUp.Load()):
 			code, body["status"] = http.StatusServiceUnavailable, "listener down"
 		case st.Wiped:
 			code, body["status"] = http.StatusServiceUnavailable, "wiped: remove the WIPED marker to re-enable logins"

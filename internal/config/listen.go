@@ -14,6 +14,7 @@ const (
 	DefaultIMAPPort    = "993"
 	DefaultSMTPPort    = "465"
 	DefaultCardDAVPort = "8443"
+	DefaultCalDAVPort  = "8444"
 )
 
 // Iface is one network interface of the namespace the bridge runs in.
@@ -111,7 +112,7 @@ func parseListenIP(v string) (string, error) {
 // usesDerivedListener reports whether at least one of the three listeners took its address from
 // the defaults (the port numbers and EASBRIDGE_LISTEN_IP) and not from its own variable.
 func (c *Config) usesDerivedListener() bool {
-	return c.imapDerived || c.smtpDerived || c.carddavDerived
+	return c.imapDerived || c.smtpDerived || c.carddavDerived || c.caldavDerived
 }
 
 // WildcardListeners reports whether a listener binds every address of the namespace because of
@@ -155,7 +156,7 @@ func (c *Config) CheckListenNetwork(list InterfaceLister) error {
 		return fmt.Errorf("this network namespace does not look like a container's (interface %s; a container has lo and eth0, eth1 ...), "+
 			"so listening on every address would expose the bridge to the host's networks. Set %s to the IP address the bridge should listen on, "+
 			"or give the addresses of the listeners (%s, %s, %s), or set %s=true if listening on every address here is what you want",
-			strings.Join(bad, ", "), EnvListenIP, EnvIMAPAddr, EnvSMTPAddr, EnvCardDAVAddr, EnvAllowAnyBind)
+			strings.Join(bad, ", "), EnvListenIP, EnvIMAPAddr, EnvSMTPAddr, EnvCardDAVAddr+", "+EnvCalDAVAddr, EnvAllowAnyBind)
 	}
 	return nil
 }

@@ -2,6 +2,23 @@
 
 All notable changes to EASBridge. The format follows Keep a Changelog; versions follow semantic versioning.
 
+## [0.4.0-rc.1] - 2026-12-30
+
+A test build of the read-only calendar (fork). Off by default: without `EASBRIDGE_CALENDAR=on` behaviour is that of 0.3.3.
+The database goes to schema 9 (two new tables and a column); 0.3.3 cannot open it afterwards.
+
+### Added
+
+- Read-only calendar over CalDAV: `EASBRIDGE_CALENDAR=on`, `EASBRIDGE_CALDAV_ADDR` (default the listen IP, port 8444),
+  `EASBRIDGE_CALENDAR_INTERVAL` (15m, 5m to 24h). The calendar folders of Exchange are synced like the Contacts folders and
+  served with discovery, `calendar-query` (VEVENT time range), `calendar-multiget`, GET, ETag and `getctag`; every write is refused.
+- `/healthz`: `caldav_listening` and per account the state of each calendar.
+- Vendored go-activesync patch 16: a spec-conform first calendar Sync and the location of protocol 16.x.
+
+### Known limits
+
+- An event is rendered as one VEVENT in UTC: recurrence, exceptions, the time zone and the attendees are not rendered yet,
+  so a recurring meeting shows its first instance only.
 ## [0.3.3] - 2026-12-29
 
 Fork build (sers88/easbridge) on top of 0.3.2. Behaviour, configuration and the database are unchanged.

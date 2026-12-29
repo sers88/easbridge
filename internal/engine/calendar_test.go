@@ -186,3 +186,46 @@ func TestTurningTheCalendarOnReadsTheHierarchyOnceInFull(t *testing.T) {
 		t.Errorf("the marker was not recorded")
 	}
 }
+
+func TestEventsThatShareAUIDInExchangeGetDistinctUIDs(t *testing.T) {
+	e := newEnv(t, withCalendar())
+	def := e.srv.DefaultCalendar(testUser)
+	for i := 1; i <= 3; i++ {
+		m := meeting(fmt.Sprintf("Copy %d", i), i)
+		m.UID = "040000008200E00074C5B7101A82E008-SAME"
+		e.srv.AddEvent(testUser, def, m)
+	}
+	solo := meeting("Solo", 9)
+	solo.UID = "UID-solo"
+	e.srv.AddEvent(testUser, def, solo)
+	a := e.login()
+	f := e.calendarFolder(a, store.DefaultCalendarID)
+	evs := e.waitEvents(a, f.ID, 4)
+	seen := map[string]bool{}
+	same := 0
+	for _, ev := range evs {
+		if seen[ev.UID] {
+			t.Errorf("UID %s twice in the calendar", ev.UID)
+		}
+		seen[ev.UID] = true
+		if !strings.Contains(string(ev.ICS), "UID:"+ev.UID+"\r\n") {
+			t.Errorf("the object does not carry its UID %s", ev.UID)
+		}
+		if ev.UID == "040000008200E00074C5B7101A82E008-SAME" {
+			same++
+		}
+	}
+	if same != 1 || !seen["UID-solo"] {
+		t.Errorf("the Exchange UID is kept once and a unique one as it is: %v", seen)
+	}
+	// A later change of one of the copies keeps the calendar free of duplicates.
+	e.srv.AddEvent(testUser, def, func() upstream.Event { m := meeting("Copy 4", 4); m.UID = "UID-solo"; return m }())
+	evs = e.waitEvents(a, f.ID, 5)
+	seen = map[string]bool{}
+	for _, ev := range evs {
+		if seen[ev.UID] {
+			t.Errorf("after an incremental sync UID %s is there twice", ev.UID)
+		}
+		seen[ev.UID] = true
+	}
+}

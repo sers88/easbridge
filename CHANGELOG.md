@@ -2,6 +2,16 @@
 
 All notable changes to EASBridge. The format follows Keep a Changelog; versions follow semantic versioning.
 
+## [0.4.0-rc.2] - 2026-12-30
+
+The second test build of the read-only calendar. The database stays at schema 9.
+
+### Fixed
+
+- Calendar: no two events of a calendar share a UID any more. Exchange lets several items carry the same UID (copies of a
+  meeting); the first keeps it and the others get a stable UID made of their ServerId. A CalDAV client that keys events by
+  UID (plMail does) refused the whole calendar.
+
 ## [0.4.0-rc.1] - 2026-12-30
 
 A test build of the read-only calendar (fork). Off by default: without `EASBRIDGE_CALENDAR=on` behaviour is that of 0.3.3.

@@ -113,12 +113,30 @@ func (a *Account) syncCalendarFolder(id int64) {
 		return
 	}
 	batch := store.CalendarBatch{CallKey: f.SyncKey, NewKey: delta.NewKey, More: delta.MoreAvailable, Reset: delta.Reset, Deleted: delta.Deleted}
+	// The batch goes to the staged events when it starts or continues a download.
+	staged := f.Downloading || f.SyncKey == "0" || delta.Reset
+	inBatch := map[string]string{} // UID -> ServerId, in this batch
 	for _, group := range [][]upstream.Event{delta.Added, delta.Changed} {
 		for _, ev := range group {
 			if ev.ServerID == "" {
 				continue
 			}
-			uid, ics := ical.FromEvent(a.user, f.ServerID, ev)
+			uid := ical.EventUID(a.user, f.ServerID, ev)
+			owner, ok := inBatch[uid]
+			if !ok {
+				var err error
+				if owner, err = a.st.CalendarUIDOwner(f.ID, uid, staged); err != nil {
+					a.log.Error("reading the calendar failed", "folder", id, "err", err)
+					a.calendarBackoff(id)
+					return
+				}
+			}
+			if owner != "" && owner != ev.ServerID {
+				// Exchange lets two items share a UID; a CalDAV calendar does not.
+				uid = ical.DerivedUID(a.user, f.ServerID, ev.ServerID)
+			}
+			inBatch[uid] = ev.ServerID
+			uid, ics := ical.FromEventWithUID(uid, ev)
 			batch.Upserts = append(batch.Upserts, store.CalendarEventIn{ServerID: ev.ServerID, UID: uid, ICS: ics})
 		}
 	}

@@ -22,19 +22,31 @@ import (
 // ProdID names the producer of the objects.
 const ProdID = "-//easbridge//read-only calendar//EN"
 
-// EventUID is the UID of an event: Exchange's own when it sent one, otherwise a stable
-// one derived from the account, the folder's ServerId and the item's ServerId.
+// EventUID is the UID of an event: Exchange's own when it sent one, otherwise DerivedUID.
 func EventUID(account, folderServerID string, ev upstream.Event) string {
 	if u := strings.TrimSpace(ev.UID); u != "" {
 		return u
 	}
-	sum := sha256.Sum256([]byte(account + "\x00" + folderServerID + "\x00" + ev.ServerID))
+	return DerivedUID(account, folderServerID, ev.ServerID)
+}
+
+// DerivedUID is a stable UID made of the account, the folder's ServerId and the item's
+// ServerId. It is also the UID of an item whose Exchange UID another item of the same
+// folder already carries: Exchange lets two items share one (copies of a meeting), and a
+// CalDAV calendar must not (RFC 4791 section 4.1).
+func DerivedUID(account, folderServerID, itemServerID string) string {
+	sum := sha256.Sum256([]byte(account + "\x00" + folderServerID + "\x00" + itemServerID))
 	return "eas-" + hex.EncodeToString(sum[:])[:32]
 }
 
 // FromEvent renders one event as a VCALENDAR with one VEVENT.
 func FromEvent(account, folderServerID string, ev upstream.Event) (uid string, ics []byte) {
-	uid = EventUID(account, folderServerID, ev)
+	return FromEventWithUID(EventUID(account, folderServerID, ev), ev)
+}
+
+// FromEventWithUID renders an event under a UID the caller chose (DerivedUID for an item
+// whose Exchange UID is taken in its calendar).
+func FromEventWithUID(uid string, ev upstream.Event) (string, []byte) {
 	var b strings.Builder
 	line := func(s string) { writeFolded(&b, s) }
 	line("BEGIN:VCALENDAR")

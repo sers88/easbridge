@@ -495,3 +495,17 @@ func (db *DB) PurgeCalendarData() (int, error) {
 	}
 	return n, tx.Commit()
 }
+
+// CalendarUIDOwner returns the ServerId of the event of a calendar folder that carries a
+// UID, among the visible events or, with staged, among those of the download under way;
+// "" when none does. The engine asks it so that no two events of a calendar share a UID.
+func (a *Account) CalendarUIDOwner(folderID int64, uid string, staged bool) (string, error) {
+	var sid string
+	err := a.db.r.QueryRow(`SELECT e.server_id FROM calendar_events e JOIN calendar_folders f ON f.id = e.folder_id
+		WHERE e.folder_id = ? AND f.account_id = ? AND e.staged = ? AND e.uid = ? ORDER BY e.server_id LIMIT 1`,
+		folderID, a.ID, boolInt(staged), uid).Scan(&sid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return sid, err
+}

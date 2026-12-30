@@ -126,6 +126,9 @@ type Config struct {
 	// CalendarRespond: a meeting reply sent through SMTP also answers the meeting in
 	// Exchange (MeetingResponse, ADR-0018 of the fork owner). Needs CalendarEnabled.
 	CalendarRespond bool
+	// ThreadIndex: a message with an Exchange Thread-Index gets its conversation's
+	// stand-in root first in References when it is stored (ADR-0019 of the fork owner).
+	ThreadIndex bool
 }
 
 // DirectoryConfig tunes the directory (docs/DESIGN-contacts.md section 4).

@@ -87,6 +87,8 @@ What these do is explained in [CONTACTS.md](CONTACTS.md).
 | `EASBRIDGE_CALDAV_ADDR` | the listen IP, port `8444` | Where the CalDAV listener binds (TLS, the certificate of IMAP and SMTP) |
 | `EASBRIDGE_CALENDAR_INTERVAL` | `15m` | How often each calendar folder is synced (5 minutes to 24 hours) |
 | `EASBRIDGE_CALENDAR_RESPOND` | `off` | `on` or `off`: record the answers to invitations the client mails in the Exchange calendar, see [CALENDAR.md](CALENDAR.md#answers-to-invitations). Needs `EASBRIDGE_CALENDAR=on` |
+| `EASBRIDGE_THREAD_INDEX` | `off` | `on` or `off`: put the Exchange conversation (Thread-Index) first in References of new mail, so clients thread it, see [THREADING.md](THREADING.md) |
+| `EASBRIDGE_THREAD_INDEX_REBUILD` | empty | A mark (up to 64 characters): rewrite the mail already stored once at start when it differs from the last one; changed folders get a new UIDVALIDITY. Needs `EASBRIDGE_THREAD_INDEX=on`, see [THREADING.md](THREADING.md#existing-mail) |
 
 ## Running the container by hand
 

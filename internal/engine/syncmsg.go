@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"easbridge/internal/store"
+	"easbridge/internal/threadindex"
 	"easbridge/internal/upstream"
 )
 
@@ -385,6 +386,11 @@ func (a *Account) insertServerMessage(tx *store.Tx, f *store.Folder, serverID st
 		if mime, claimed, err = a.servedSentMIME(tx, mime, bcc); err != nil {
 			return err
 		}
+	}
+	if a.cfg.ThreadIndex {
+		// ADR-0019 of the fork owner: the conversation's stand-in root first in
+		// References, before the bytes are stored, so size, header and body agree.
+		mime, _ = threadindex.Root(mime)
 	}
 	nm := store.NewMessage{ServerID: serverID, Flags: flags, InternalDate: date, MIME: mime, ReconMark: mark}
 	if !f.InitialComplete {

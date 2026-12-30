@@ -338,3 +338,36 @@ func TestLoadDeviceAgreesWithLoad(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadThreadIndex(t *testing.T) {
+	base := map[string]string{
+		EnvEASURL: "https://x.test/Microsoft-Server-ActiveSync", EnvAllowedUsers: "a@b.test",
+		EnvIMAPAddr: "10.0.0.20:993", EnvSMTPAddr: "10.0.0.20:465",
+	}
+	with := func(kv ...string) map[string]string {
+		m := map[string]string{}
+		for k, v := range base {
+			m[k] = v
+		}
+		for i := 0; i < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return m
+	}
+	if c, err := Load(env(base)); err != nil || c.ThreadIndex || c.ThreadIndexRebuild != "" {
+		t.Fatalf("default: %v %v", c, err)
+	}
+	c, err := Load(env(with(EnvThreadIndex, "on", EnvThreadRebuild, " 2026-12-31 ")))
+	if err != nil || !c.ThreadIndex || c.ThreadIndexRebuild != "2026-12-31" {
+		t.Fatalf("on with a rebuild: %+v %v", c, err)
+	}
+	if _, err := Load(env(with(EnvThreadRebuild, "x"))); err == nil {
+		t.Error("a rebuild without the thread index must be refused")
+	}
+	if _, err := Load(env(with(EnvThreadIndex, "on", EnvThreadRebuild, strings.Repeat("x", 65)))); err == nil {
+		t.Error("a mark longer than 64 characters must be refused")
+	}
+	if _, err := Load(env(with(EnvThreadIndex, "maybe"))); err == nil {
+		t.Error("a bad on/off value must be refused")
+	}
+}

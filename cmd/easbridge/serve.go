@@ -25,6 +25,7 @@ import (
 	"easbridge/internal/logx"
 	"easbridge/internal/smtpd"
 	"easbridge/internal/store"
+	"easbridge/internal/threadindex"
 	"easbridge/internal/upstream"
 	"easbridge/internal/version"
 )
@@ -95,6 +96,10 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger, hooks *ser
 		} else if n > 0 {
 			log.Info("the calendar is off: the calendar data of an earlier run was removed", "calendar_folders", n)
 		}
+	}
+
+	if cfg.ThreadIndexRebuild != "" {
+		rebuildThreads(cfg, db, log)
 	}
 
 	factory, closeUpstream, err := newUpstream(cfg, log)
@@ -316,6 +321,7 @@ func engineConfig(c *config.Config) engine.Config {
 	ec.PingHeartbeat = c.PingHeartbeat
 	ec.AuthFailCooldown = c.AuthFailCooldown
 	ec.MaxMessageBytes = c.MaxMessageBytes
+	ec.ThreadIndex = c.ThreadIndex
 	if c.ContactsEnabled() {
 		ec.ContactsEnabled = true
 		ec.ContactsInterval = c.ContactsInterval
@@ -381,4 +387,26 @@ func newUpstream(cfg *config.Config, log *slog.Logger) (upstream.Factory, func()
 		"device_type", dev.Type, "model", dev.Model, "friendly_name", dev.FriendlyName, "os", dev.OS,
 		"os_language", dev.OSLanguage, "user_agent", dev.UserAgent)
 	return f, func() {}, nil
+}
+
+// rebuildThreads rewrites the stored mail once for ADR-0019 of the fork owner, when the
+// mark asked for differs from the one of the last rebuild. It runs before the engine
+// and the listeners, so nothing else uses the database meanwhile.
+func rebuildThreads(cfg *config.Config, db *store.DB, log *slog.Logger) {
+	done, err := db.RethreadMark()
+	if err != nil {
+		log.Error("reading the mark of the last thread rebuild failed; the mail is not rebuilt", "err", err)
+		return
+	}
+	if done == cfg.ThreadIndexRebuild {
+		return
+	}
+	start := time.Now()
+	log.Info("rebuilding the stored mail: the conversation root goes first in References; this runs once")
+	res, err := db.Rethread(cfg.ThreadIndexRebuild, threadindex.Root)
+	if err != nil {
+		log.Error("the thread rebuild stopped; the folders done so far keep their new UIDVALIDITY, and the next start finishes the rest", "err", err)
+		return
+	}
+	log.Info("the stored mail is rebuilt; clients download the changed folders again", "messages", res.Messages, "folders", res.Folders, "took", time.Since(start).Round(time.Second).String())
 }

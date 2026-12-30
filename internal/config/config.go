@@ -112,6 +112,14 @@ type Config struct {
 	// fork owner): a meeting reply the client sends also records the answer in the user's
 	// own Exchange calendar (MeetingResponse). Needs the calendar.
 	CalendarRespond bool
+	// ThreadIndex (EASBRIDGE_THREAD_INDEX=on|off, default off, ADR-0019 of the fork
+	// owner): mail of one Exchange conversation names the same stand-in root first in
+	// References, so clients that thread by References group it.
+	ThreadIndex bool
+	// ThreadIndexRebuild (EASBRIDGE_THREAD_INDEX_REBUILD, a mark of up to 64 characters)
+	// rewrites the mail already stored once, at start, when it differs from the mark of
+	// the last rebuild; the folders get a new UIDVALIDITY. Needs ThreadIndex.
+	ThreadIndexRebuild string
 	// DirectoryDomains are the domains whose addresses are looked up in the Global
 	// Address List, one search at a time (docs/DESIGN-contacts.md). Empty turns the
 	// directory off: EASBRIDGE_DIRECTORY_DOMAINS=none, or no allowed user has a
@@ -180,6 +188,8 @@ const (
 	EnvCalDAVAddr       = "EASBRIDGE_CALDAV_ADDR"
 	EnvCalendarInterval = "EASBRIDGE_CALENDAR_INTERVAL"
 	EnvCalendarRespond  = "EASBRIDGE_CALENDAR_RESPOND"
+	EnvThreadIndex      = "EASBRIDGE_THREAD_INDEX"
+	EnvThreadRebuild    = "EASBRIDGE_THREAD_INDEX_REBUILD"
 	EnvDirectoryDomains = "EASBRIDGE_DIRECTORY_DOMAINS"
 	EnvDirectoryLookups = "EASBRIDGE_DIRECTORY_LOOKUPS_PER_HOUR"
 	EnvDirectoryRefresh = "EASBRIDGE_DIRECTORY_REFRESH"
@@ -404,6 +414,23 @@ func Load(getenv func(string) string) (*Config, error) {
 		c.Calendar = true
 	default:
 		bad(EnvCalendar, fmt.Errorf("want on or off, got %q", getenv(EnvCalendar)))
+	}
+	switch v := strings.ToLower(strings.TrimSpace(getenv(EnvThreadIndex))); v {
+	case "", "off":
+	case "on":
+		c.ThreadIndex = true
+	default:
+		bad(EnvThreadIndex, fmt.Errorf("want on or off, got %q", getenv(EnvThreadIndex)))
+	}
+	if v := strings.TrimSpace(getenv(EnvThreadRebuild)); v != "" {
+		switch {
+		case !c.ThreadIndex:
+			bad(EnvThreadRebuild, fmt.Errorf("set, but %s is not on", EnvThreadIndex))
+		case len(v) > 64:
+			bad(EnvThreadRebuild, fmt.Errorf("longer than 64 characters"))
+		default:
+			c.ThreadIndexRebuild = v
+		}
 	}
 	switch v := strings.ToLower(strings.TrimSpace(getenv(EnvCalendarRespond))); v {
 	case "", "off":

@@ -2,6 +2,15 @@
 
 All notable changes to EASBridge. The format follows Keep a Changelog; versions follow semantic versioning.
 
+## [0.4.0-rc.7] - 2026-12-31
+
+### Added
+
+- Mail: `EASBRIDGE_THREAD_INDEX=on` puts the Exchange conversation (Thread-Index) first in References of new mail,
+  so IMAP clients thread replies whose parent is not in the mailbox, see docs/THREADING.md. Off by default.
+- `EASBRIDGE_THREAD_INDEX_REBUILD=<mark>` rewrites the mail already stored once at start; the changed folders get a
+  new UIDVALIDITY and clients download them again.
+
 ## [0.4.0-rc.6] - 2026-12-30
 
 The database goes to schema 11: the calendar cache is dropped once and downloaded again at the first start (0.4.0-rc.5

@@ -33,7 +33,7 @@ You need:
   implicit TLS.
 - **Docker.** The guided install uses Docker 24 or newer with the Compose v2 plugin.
 
-It does **not** support Exchange Online (it has no Basic authentication), calendar, tasks, notes, or writing contacts back to
+It does **not** support Exchange Online (it has no Basic authentication), tasks, notes, or writing contacts or calendar events back to
 Exchange. Your organisation may also need to approve the device: Exchange sees a new device called `easbridge` the first time.
 
 Not sure whether your server qualifies? Run `easbridge probe` before you install anything else. It tries your server with the same
@@ -99,7 +99,8 @@ Every setting, the TLS modes, how to hand the CA to MailFlow and how to run the 
 
 ## Limits
 
-- No calendar, tasks or notes, and contacts are read only.
+- No tasks or notes. Contacts and the calendar are read only; the calendar (fork, `EASBRIDGE_CALENDAR=on`) is off by default,
+  see [docs/CALENDAR.md](docs/CALENDAR.md).
 - Drafts that the client saves live only in EASBridge, not on Exchange.
 - COPY is refused (EAS has no copy); MOVE works. There is no server-side search; SEARCH runs over the local cache.
 - Widening `EASBRIDGE_FILTER` after the first sync brings older mail in as new messages. Choose the window before the first start.

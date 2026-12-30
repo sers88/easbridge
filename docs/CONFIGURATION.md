@@ -83,6 +83,9 @@ What these do is explained in [CONTACTS.md](CONTACTS.md).
 | `EASBRIDGE_DIRECTORY_FULL_INTERVAL` | `720h` | From the end of one finished sweep to the start of the next (168 hours to 365 days) |
 | `EASBRIDGE_CONTACTS_BOOK_NAME` | `Exchange contacts` | Name of the address book of the default Contacts folder (a user-created folder keeps its own name) |
 | `EASBRIDGE_DIRECTORY_BOOK_NAME` | `Directory` | Name of the directory address book; must differ from the other |
+| `EASBRIDGE_CALENDAR` | `off` | `on` or `off`: the read-only calendar over CalDAV (fork), see [CALENDAR.md](CALENDAR.md). Off together with `EASBRIDGE_CALDAV_ADDR` is a configuration error |
+| `EASBRIDGE_CALDAV_ADDR` | the listen IP, port `8444` | Where the CalDAV listener binds (TLS, the certificate of IMAP and SMTP) |
+| `EASBRIDGE_CALENDAR_INTERVAL` | `15m` | How often each calendar folder is synced (5 minutes to 24 hours) |
 
 ## Running the container by hand
 

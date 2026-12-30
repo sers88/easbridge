@@ -34,6 +34,9 @@ The login is that of IMAP: the Exchange user name and password, the same allow-l
 - Organizer and attendees, each with role and answer (PARTSTAT).
 - The user's own answer: an invitation not answered yet, or answered tentatively, is `STATUS:TENTATIVE`; an answered
   meeting is `STATUS:CONFIRMED`; a cancelled one `STATUS:CANCELLED`. `X-EASBRIDGE-RESPONSE` carries the answer itself.
+- The answer as a colour (COLOR, RFC 7986), which a client such as plMail draws over the calendar's colour: dark orange
+  for an invitation not answered yet, goldenrod for a tentative answer, dark gray for a declined or cancelled meeting.
+  Accepted meetings, the user's own and appointments keep the calendar's colour.
 - Busy status (TRANSP), sensitivity (CLASS) and the reminder (VALARM).
 - Exchange lets several items share one UID (copies of a meeting); a CalDAV calendar cannot. The first keeps it, the
   others get a stable UID made of their ServerId.
@@ -58,7 +61,7 @@ MeetingResponse on the calendar item: for the whole meeting, or for one occurren
   when it is complete, then changes. The bridge stores rendered objects only.
 - `easbridge healthcheck -v` (and `/healthz`) shows `caldav_listening` and, per account, each calendar: whether it is
   complete, whether a download is under way and how many events it has.
-- Schema 10 drops the calendar cache once, so an upgrade from 0.4.0-rc.2 downloads the calendar again.
+- Schemas 10 and 11 drop the calendar cache once each, so an upgrade from 0.4.0-rc.2 or rc.5 downloads the calendar again.
 
 ## Limits
 

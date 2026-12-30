@@ -381,4 +381,10 @@ ALTER TABLE accounts ADD COLUMN calendar_folders_kept INTEGER NOT NULL DEFAULT 0
 DELETE FROM calendar_events;
 DELETE FROM calendar_folders;
 `,
+	// 11: 0.4.0-rc.6 colours the events by the user's answer (COLOR); the cache of
+	// rendered objects is dropped once and downloaded again, as in 10.
+	`UPDATE accounts SET calendar_folders_kept = 0 WHERE calendar_folders_kept != 0;
+DELETE FROM calendar_events;
+DELETE FROM calendar_folders;
+`,
 }

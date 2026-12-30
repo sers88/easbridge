@@ -156,3 +156,36 @@ func TestUnansweredMeetingAndAttendees(t *testing.T) {
 		"ATTENDEE;CN=Room 1;CUTYPE=RESOURCE;ROLE=NON-PARTICIPANT;PARTSTAT=DECLINED:mailto:room@corp.example")
 	hasNot(t, ics, "No address")
 }
+
+func TestTheAnswerIsAColour(t *testing.T) {
+	start := time.Date(2027, 1, 13, 8, 0, 0, 0, time.UTC)
+	for name, c := range map[string]struct {
+		meeting, response int
+		want              string
+	}{
+		"appointment":            {0, 0, ""},
+		"organizer":              {1, 1, ""},
+		"organizer, forwarded":   {9, 0, ""},
+		"accepted":               {3, 3, ""},
+		"not answered":           {3, 5, "darkorange"},
+		"received, no answer":    {11, 0, "darkorange"},
+		"tentative":              {3, 2, "goldenrod"},
+		"declined":               {3, 4, "darkgray"},
+		"cancelled":              {7, 3, "darkgray"},
+		"cancelled, high status": {15, 5, "darkgray"},
+	} {
+		ics := render(t, upstream.Event{Start: start, End: start.Add(time.Hour), BusyStatus: 2, MeetingStatus: c.meeting, ResponseType: c.response})
+		if c.want == "" {
+			if strings.Contains(ics, "COLOR") {
+				t.Errorf("%s: coloured", name)
+			}
+			continue
+		}
+		if !strings.Contains(ics, "\r\nCOLOR:"+c.want+"\r\n") {
+			t.Errorf("%s: want COLOR:%s in\n%s", name, c.want, ics)
+		}
+		if strings.HasPrefix(name, "cancelled") && !strings.Contains(ics, "STATUS:CANCELLED") {
+			t.Errorf("%s: not cancelled", name)
+		}
+	}
+}

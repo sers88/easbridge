@@ -2,6 +2,21 @@
 
 All notable changes to EASBridge. The format follows Keep a Changelog; versions follow semantic versioning.
 
+## [0.4.0-rc.6] - 2026-12-30
+
+The database goes to schema 11: the calendar cache is dropped once and downloaded again at the first start (0.4.0-rc.5
+cannot open it afterwards).
+
+### Added
+
+- Calendar: the events carry a COLOR (RFC 7986) by the user's answer, which plMail draws over the calendar's colour:
+  dark orange for an invitation not answered yet, goldenrod for a tentative answer, dark gray for a declined or cancelled
+  meeting. Accepted meetings, the ones the user organizes and appointments keep the calendar's colour.
+
+### Fixed
+
+- Calendar: a meeting with MeetingStatus 13 or 15 (cancelled, as 5 and 7) is `STATUS:CANCELLED` too.
+
 ## [0.4.0-rc.5] - 2026-12-30
 
 The database stays at schema 10.

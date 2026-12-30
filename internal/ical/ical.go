@@ -162,7 +162,7 @@ func writeVEvent(line func(string), uid string, ev upstream.Event, form timeForm
 	// A meeting the user has not answered (or answered tentatively) is TENTATIVE, so a
 	// client can tell it from an accepted one; X-EASBRIDGE-RESPONSE keeps the answer.
 	switch {
-	case ev.MeetingStatus == 5 || ev.MeetingStatus == 7:
+	case cancelled(ev):
 		line("STATUS:CANCELLED")
 	case ev.ResponseType == 2 || ev.ResponseType == 5 || busy == 1:
 		line("STATUS:TENTATIVE")
@@ -171,6 +171,9 @@ func writeVEvent(line func(string), uid string, ev upstream.Event, form timeForm
 	}
 	if ev.ResponseType >= 2 && ev.ResponseType <= 5 {
 		line("X-EASBRIDGE-RESPONSE:" + partStat(ev.ResponseType))
+	}
+	if c := responseColor(ev); c != "" {
+		line("COLOR:" + c)
 	}
 	if reminder > 0 {
 		line("BEGIN:VALARM")
@@ -246,3 +249,26 @@ func writeFolded(b *strings.Builder, s string) {
 	b.WriteString(s)
 	b.WriteString("\r\n")
 }
+
+// responseColor is the COLOR (RFC 7986, a CSS3 name) that tells the user's answer at a
+// glance: dark orange for an invitation not answered yet, goldenrod for a tentative
+// answer, dark gray for a declined or cancelled meeting. An accepted meeting, one the
+// user organizes and an appointment get none and keep the colour of their calendar.
+func responseColor(ev upstream.Event) string {
+	switch {
+	case cancelled(ev):
+		return "darkgray"
+	case ev.MeetingStatus&3 != 3 || ev.ResponseType == 1 || ev.ResponseType == 3:
+		return ""
+	case ev.ResponseType == 4:
+		return "darkgray"
+	case ev.ResponseType == 2:
+		return "goldenrod"
+	default: // a received meeting, answered with nothing yet (5) or not said (0)
+		return "darkorange"
+	}
+}
+
+// cancelled reports a cancelled meeting: MeetingStatus 5, 7, 13 or 15 (MS-ASCAL 2.2.2.29,
+// where 9 to 15 repeat 1 to 7).
+func cancelled(ev upstream.Event) bool { return ev.MeetingStatus&5 == 5 }

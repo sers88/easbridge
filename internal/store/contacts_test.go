@@ -766,8 +766,8 @@ func TestMigrationsAddTheTablesToACopyOfASchema5DatabaseAndGoStraightToTheLatest
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if v, _ := db.SchemaVersion(); v != 10 || len(migrations) != 10 {
-		t.Fatalf("schema version %d, %d migrations; want 10 (0.2.0 and 0.2.1 never ran against a schema 5 database: it goes to the latest directly)", v, len(migrations))
+	if v, _ := db.SchemaVersion(); v != 11 || len(migrations) != 11 {
+		t.Fatalf("schema version %d, %d migrations; want 11 (0.2.0 and 0.2.1 never ran against a schema 5 database: it goes to the latest directly)", v, len(migrations))
 	}
 	acct, err := db.Account("a@corp.example")
 	if err != nil || acct.ID != 1 {

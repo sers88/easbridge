@@ -532,6 +532,11 @@ func (a *Account) SendMail(ctx context.Context, mime []byte) error {
 	if int64(len(mime)) > a.cfg.MaxMessageBytes {
 		return ErrTooLarge
 	}
+	// A short pause of the breaker is waited out rather than refused: a client that
+	// answers an invitation does not retry a 4xx (issue #4 of the fork).
+	if err := a.waitShortPause(ctx); err != nil {
+		return err
+	}
 	// Before the request leaves, so that the Sent copy Exchange saves finds the
 	// bytes waiting however fast it is picked up (see submitted.go).
 	kept := ""
@@ -568,4 +573,37 @@ func (a *Account) afterSend() {
 			}
 		})
 	}
+}
+
+// sendPauseWait is the longest pause of the breaker a submission waits out.
+const sendPauseWait = 15 * time.Second
+
+// waitShortPause blocks while the breaker is open, when the pause ends within
+// sendPauseWait (and within the call timeout). A longer pause is not waited for: the
+// call goes on and the guard refuses it as before. It returns ctx's error when the
+// client gives up.
+func (a *Account) waitShortPause(ctx context.Context) error {
+	limit := sendPauseWait
+	if a.cfg.CallTimeout > 0 && a.cfg.CallTimeout/2 < limit {
+		limit = a.cfg.CallTimeout / 2
+	}
+	d := a.brk.remaining()
+	if d <= 0 || d > limit {
+		return nil
+	}
+	deadline := time.Now().Add(limit)
+	for a.brk.remaining() > 0 && time.Now().Before(deadline) {
+		step := a.brk.remaining()
+		if step > 100*time.Millisecond {
+			step = 100 * time.Millisecond
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-a.ctx.Done():
+			return ErrUnavailable
+		case <-time.After(step):
+		}
+	}
+	return nil
 }

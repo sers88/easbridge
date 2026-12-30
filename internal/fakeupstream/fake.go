@@ -42,6 +42,9 @@ type Server struct {
 	// PingDropAfter, when positive, makes any Ping with a longer heartbeat fail
 	// with ErrUnavailable after that duration (a proxy cutting long requests).
 	PingDropAfter time.Duration
+	// PingDropErr, when set, is the error of a dropped Ping instead of ErrUnavailable
+	// (a gateway answering 504 when it cuts the request).
+	PingDropErr error
 	// MaxPingHeartbeat, when positive, makes longer heartbeats answer status 5.
 	MaxPingHeartbeat time.Duration
 	// RewriteMessageID makes the Sent Items copy of a submitted message get a
@@ -1261,6 +1264,9 @@ func (m *Mailbox) Ping(ctx context.Context, heartbeat time.Duration, folderIDs [
 		case <-deadline.C:
 			return &upstream.PingResult{Status: 1}, nil
 		case <-drop:
+			if s.PingDropErr != nil {
+				return nil, s.PingDropErr
+			}
 			return nil, fmt.Errorf("ping: connection dropped: %w", upstream.ErrUnavailable)
 		case <-ctx.Done():
 			return nil, ctx.Err()

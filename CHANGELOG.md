@@ -2,6 +2,19 @@
 
 All notable changes to EASBridge. The format follows Keep a Changelog; versions follow semantic versioning.
 
+## [0.4.0-rc.5] - 2026-12-30
+
+The database stays at schema 10.
+
+### Fixed
+
+- A gateway that cuts a held Ping with HTTP 502 or 504 (its idle timeout) no longer pauses all Exchange traffic of the
+  mailbox: the Ping loop shortens the heartbeat as before, and the breaker is left alone. A 5xx that comes at once still
+  counts (issue #4).
+- A submission during a short pause of the breaker (up to 15 seconds, at most half the call timeout) waits for it to end
+  instead of failing with a 4xx; a longer pause is refused as before. A client that answers an invitation does not retry
+  a failed submission, so its reply was lost (issue #4).
+
 ## [0.4.0-rc.4] - 2026-12-30
 
 Answers to invitations reach the Exchange calendar (fork). Off by default; the database stays at schema 10.

@@ -386,8 +386,22 @@ func (g *guard) Ping(ctx context.Context, heartbeat time.Duration, folderIDs []s
 	if err := g.pre(); err != nil {
 		return nil, err
 	}
+	start := time.Now()
 	r, err := g.Mailbox.Ping(ctx, heartbeat, folderIDs)
+	if err != nil && pingCutShort(err, time.Since(start), g.a.pingMinHold()) {
+		// A gateway that cuts a held Ping (its idle timeout, typically a 504) says
+		// nothing about the load of Exchange: the Ping loop shortens the heartbeat, and
+		// the rest of the traffic must not pause for it (issue #4 of the fork).
+		return r, err
+	}
 	return r, g.post(err)
+}
+
+// pingCutShort reports whether a Ping failed after it was held for a while with a
+// gateway status (502 or 504) that did not ask the client to back off.
+func pingCutShort(err error, held, minHold time.Duration) bool {
+	var te *upstream.ThrottleError
+	return held >= minHold && errors.As(err, &te) && !te.Explicit && (te.HTTP == 502 || te.HTTP == 504)
 }
 
 // AcknowledgeWipe is never held back: a wipe order must be answered.

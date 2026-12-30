@@ -123,10 +123,7 @@ func (a *Account) pingLoop() {
 			// heartbeat ended was cut by something in between (a proxy with a
 			// shorter idle timeout). A connection that fails at once is just an
 			// outage and says nothing about the right heartbeat.
-			minHold := a.cfg.PingMinHeartbeat / 2
-			if minHold > 5*time.Second {
-				minHold = 5 * time.Second
-			}
+			minHold := a.pingMinHold()
 			if elapsed >= minHold && elapsed < hb && hb > a.cfg.PingMinHeartbeat {
 				next := hb * 5 / 8
 				if next < a.cfg.PingMinHeartbeat {
@@ -247,3 +244,12 @@ func (a *Account) waitFolderSync(timeout time.Duration) {
 
 // PingHeartbeat returns the heartbeat the Ping loop currently uses.
 func (a *Account) PingHeartbeat() time.Duration { return time.Duration(a.pingHB.Load()) }
+
+// pingMinHold is how long a Ping must have been held before its failure counts as cut
+// short by something in between rather than as an outage.
+func (a *Account) pingMinHold() time.Duration {
+	if h := a.cfg.PingMinHeartbeat / 2; h < 5*time.Second {
+		return h
+	}
+	return 5 * time.Second
+}

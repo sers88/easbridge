@@ -293,6 +293,13 @@ func (g *guard) SyncContacts(ctx context.Context, folderID, key string) (*upstre
 	return r, g.post(err)
 }
 
+func (g *guard) RespondMeeting(ctx context.Context, folderID, itemID string, response int, instance time.Time) error {
+	if err := g.pre(); err != nil {
+		return err
+	}
+	return g.post(g.Mailbox.RespondMeeting(ctx, folderID, itemID, response, instance))
+}
+
 func (g *guard) SyncCalendar(ctx context.Context, folderID, key string) (*upstream.CalendarDelta, error) {
 	if err := g.pre(); err != nil {
 		return nil, err

@@ -123,6 +123,9 @@ type Config struct {
 	CalendarEnabled bool
 	// CalendarInterval is how often each calendar folder is synced.
 	CalendarInterval time.Duration
+	// CalendarRespond: a meeting reply sent through SMTP also answers the meeting in
+	// Exchange (MeetingResponse, ADR-0018 of the fork owner). Needs CalendarEnabled.
+	CalendarRespond bool
 }
 
 // DirectoryConfig tunes the directory (docs/DESIGN-contacts.md section 4).

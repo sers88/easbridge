@@ -464,6 +464,13 @@ type Mailbox interface {
 	// headers, so Bcc recipients must already be in a Bcc header).
 	SendMail(ctx context.Context, mime []byte, saveInSent bool) error
 
+	// RespondMeeting records the user's answer to a meeting in their own calendar (EAS
+	// MeetingResponse, ADR-0018 of the fork owner): folderID and itemID name the event in
+	// a calendar folder, response is 1 accept, 2 tentative, 3 decline, and a non-zero
+	// instance (the original start) answers one occurrence of a series. Exchange sends
+	// nothing to the organizer for it: the reply mail does that.
+	RespondMeeting(ctx context.Context, folderID, itemID string, response int, instance time.Time) error
+
 	// Ping blocks until a watched folder has changes, the heartbeat expires or
 	// ctx ends. See PingResult for the status codes.
 	Ping(ctx context.Context, heartbeat time.Duration, folderIDs []string) (*PingResult, error)

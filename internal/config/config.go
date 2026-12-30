@@ -108,6 +108,10 @@ type Config struct {
 	CalDAVAddr string
 	// CalendarInterval is how often the calendar folders are synced.
 	CalendarInterval time.Duration
+	// CalendarRespond (EASBRIDGE_CALENDAR_RESPOND=on|off, default off, ADR-0018 of the
+	// fork owner): a meeting reply the client sends also records the answer in the user's
+	// own Exchange calendar (MeetingResponse). Needs the calendar.
+	CalendarRespond bool
 	// DirectoryDomains are the domains whose addresses are looked up in the Global
 	// Address List, one search at a time (docs/DESIGN-contacts.md). Empty turns the
 	// directory off: EASBRIDGE_DIRECTORY_DOMAINS=none, or no allowed user has a
@@ -175,6 +179,7 @@ const (
 	EnvCalendar         = "EASBRIDGE_CALENDAR"
 	EnvCalDAVAddr       = "EASBRIDGE_CALDAV_ADDR"
 	EnvCalendarInterval = "EASBRIDGE_CALENDAR_INTERVAL"
+	EnvCalendarRespond  = "EASBRIDGE_CALENDAR_RESPOND"
 	EnvDirectoryDomains = "EASBRIDGE_DIRECTORY_DOMAINS"
 	EnvDirectoryLookups = "EASBRIDGE_DIRECTORY_LOOKUPS_PER_HOUR"
 	EnvDirectoryRefresh = "EASBRIDGE_DIRECTORY_REFRESH"
@@ -399,6 +404,16 @@ func Load(getenv func(string) string) (*Config, error) {
 		c.Calendar = true
 	default:
 		bad(EnvCalendar, fmt.Errorf("want on or off, got %q", getenv(EnvCalendar)))
+	}
+	switch v := strings.ToLower(strings.TrimSpace(getenv(EnvCalendarRespond))); v {
+	case "", "off":
+	case "on":
+		c.CalendarRespond = true
+		if !c.Calendar {
+			bad(EnvCalendarRespond, fmt.Errorf("on needs %s=on", EnvCalendar))
+		}
+	default:
+		bad(EnvCalendarRespond, fmt.Errorf("want on or off, got %q", getenv(EnvCalendarRespond)))
 	}
 	if !c.Calendar && c.CalDAVAddr != "" {
 		bad(EnvCalendar, fmt.Errorf("off, but %s is set (%s): set %s=on or remove it", EnvCalDAVAddr, c.CalDAVAddr, EnvCalendar))

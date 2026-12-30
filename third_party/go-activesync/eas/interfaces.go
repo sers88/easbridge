@@ -3,7 +3,10 @@
 
 package eas
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // Client is the full EAS client surface. It composes one interface per
 // feature area so callers that only touch a slice of the protocol can
@@ -55,6 +58,8 @@ type CalendarClient interface {
 	UpdateEvent(ctx context.Context, folderID, serverID string, draft EventDraft) error
 	DeleteEvent(ctx context.Context, folderID, serverID string) error
 	RespondInvite(ctx context.Context, folderID, serverID string, choice MeetingResponseChoice) (*MeetingResponseResult, error)
+	// RespondInviteInstance answers one instance of a series (easbridge patch 18).
+	RespondInviteInstance(ctx context.Context, folderID, serverID string, choice MeetingResponseChoice, instance time.Time) (*MeetingResponseResult, error)
 }
 
 // ContactsClient covers contact-folder sync and CRUD.

@@ -548,6 +548,9 @@ func (a *Account) SendMail(ctx context.Context, mime []byte) error {
 		return err
 	}
 	a.afterSend()
+	if a.cfg.CalendarEnabled && a.cfg.CalendarRespond {
+		go a.answerMeeting(append([]byte(nil), mime...))
+	}
 	return nil
 }
 

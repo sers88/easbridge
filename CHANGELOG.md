@@ -2,6 +2,19 @@
 
 All notable changes to EASBridge. The format follows Keep a Changelog; versions follow semantic versioning.
 
+## [0.4.0-rc.4] - 2026-12-30
+
+Answers to invitations reach the Exchange calendar (fork). Off by default; the database stays at schema 10.
+
+### Added
+
+- `EASBRIDGE_CALENDAR_RESPOND=on` (needs `EASBRIDGE_CALENDAR=on`): an iTIP REPLY the client sends through SMTP (the
+  answer to an invitation, as plMail mails it) is also recorded in the user's own Exchange calendar with a MeetingResponse
+  on the calendar item, for the whole meeting or one occurrence (RECURRENCE-ID). The mail still goes to the organizer, and
+  MeetingResponse is sent without SendResponse, so the organizer gets one answer. A reply whose attendee is not its sender,
+  whose meeting is not exactly one event of the calendars, or whose instance cannot be read leaves Exchange unchanged.
+- Vendored go-activesync patch 18: `RespondInviteInstance` (InstanceId).
+
 ## [0.4.0-rc.3] - 2026-12-30
 
 The third test build of the read-only calendar. The database goes to schema 10: the calendar cache is dropped once and

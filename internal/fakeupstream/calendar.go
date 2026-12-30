@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"time"
 
 	"easbridge/internal/upstream"
 )
@@ -218,4 +219,42 @@ func (s *Server) DefaultCalendar(user string) string {
 		}
 	}
 	return ""
+}
+
+// RespondMeeting implements upstream.Mailbox: the answer becomes the event's
+// ResponseType (1 accept is 3, 2 tentative is 2, 3 decline is 4) when it is for the
+// whole item. Every call is kept in Responses.
+func (m *Mailbox) RespondMeeting(ctx context.Context, folderID, itemID string, response int, instance time.Time) error {
+	if err := m.gate(ctx, "MeetingResponse", folderID); err != nil {
+		return err
+	}
+	a, err := m.enter("MeetingResponse")
+	if err != nil {
+		return err
+	}
+	defer m.srv.mu.Unlock()
+	kf := calendarOf(a, folderID)
+	if kf == nil || kf.items[itemID] == nil || response < 1 || response > 3 {
+		return &upstream.StatusError{Op: "MeetingResponse", Code: 2, Perm: true, Reason: "invalid meeting request"}
+	}
+	a.responses = append(a.responses, MeetingResponse{Folder: folderID, Item: itemID, Response: response, Instance: instance})
+	if instance.IsZero() {
+		kf.items[itemID].ResponseType = [4]int{0, 3, 2, 4}[response]
+		m.srv.notifyLocked()
+	}
+	return nil
+}
+
+// MeetingResponse is one RespondMeeting call the fake Exchange took.
+type MeetingResponse struct {
+	Folder, Item string
+	Response     int
+	Instance     time.Time
+}
+
+// Responses returns the meeting responses of a user, in order.
+func (s *Server) Responses(user string) []MeetingResponse {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]MeetingResponse(nil), s.acct(user).responses...)
 }

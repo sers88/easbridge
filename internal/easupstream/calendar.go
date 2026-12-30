@@ -2,6 +2,7 @@ package easupstream
 
 import (
 	"context"
+	"time"
 
 	"github.com/hstern/go-activesync/eas"
 
@@ -122,4 +123,15 @@ func eventFieldNames(lists ...[]eas.EventItem) []string {
 		}
 	}
 	return out
+}
+
+// RespondMeeting implements upstream.Mailbox: one MeetingResponse on a calendar item,
+// for one instance when instance is set (vendored patch 18). No SendResponse: the reply
+// mail the client sent tells the organizer.
+func (m *Mailbox) RespondMeeting(ctx context.Context, folderID, itemID string, response int, instance time.Time) error {
+	if err := m.ready(); err != nil {
+		return err
+	}
+	_, err := m.cl.RespondInviteInstance(ctx, folderID, itemID, eas.MeetingResponseChoice(response), instance)
+	return mapError("MeetingResponse", err)
 }

@@ -1,8 +1,8 @@
 # Calendar (read only, fork)
 
 A fork feature, off by default: `EASBRIDGE_CALENDAR=on` syncs the calendar folders of the mailbox and serves them over
-CalDAV, read only. Nothing is ever written to Exchange: answers to invitations, new events and changes stay on the phone or
-in Outlook.
+CalDAV, read only. New events and changes are never written to Exchange; the one exception, off by default, is the answer to
+an invitation ([below](#answers-to-invitations)).
 
 ## Turning it on
 
@@ -11,6 +11,7 @@ in Outlook.
 | `EASBRIDGE_CALENDAR` | `off` | `on` or `off`. Off: no calendar sync and no CalDAV listener; the calendar data of an earlier run is removed at start (a cache Exchange can rebuild) |
 | `EASBRIDGE_CALDAV_ADDR` | the listen IP, port `8444` | Where the CalDAV listener binds (TLS, the certificate of IMAP and SMTP). Set with the calendar off, it is a configuration error |
 | `EASBRIDGE_CALENDAR_INTERVAL` | `15m` | How often each calendar folder is synced (5 minutes to 24 hours). Polling, like the contacts |
+| `EASBRIDGE_CALENDAR_RESPOND` | `off` | `on`: the answers to invitations the client mails are recorded in the Exchange calendar ([below](#answers-to-invitations)) |
 
 The login is that of IMAP: the Exchange user name and password, the same allow-list.
 
@@ -37,6 +38,20 @@ The login is that of IMAP: the Exchange user name and password, the same allow-l
 - Exchange lets several items share one UID (copies of a meeting); a CalDAV calendar cannot. The first keeps it, the
   others get a stable UID made of their ServerId.
 
+## Answers to invitations
+
+With `EASBRIDGE_CALENDAR_RESPOND=on`: a client that answers an invitation mails the organizer an iTIP REPLY (plMail does,
+from the card above the invitation). Exchange does not read the user's own outgoing replies, so the meeting would stay
+unanswered in the user's calendar and on the phone. The bridge sends the mail as usual and then records the answer with a
+MeetingResponse on the calendar item: for the whole meeting, or for one occurrence when the reply has a RECURRENCE-ID.
+
+- The mail is what tells the organizer; MeetingResponse goes without SendResponse, so the organizer gets one answer.
+- Only a reply with one VEVENT and one ATTENDEE, that attendee being the From address, and PARTSTAT ACCEPTED, TENTATIVE
+  or DECLINED is used. Its UID must be that of exactly one event of the calendars. A RECURRENCE-ID must be in UTC or carry
+  a TZID the reply defines (VTIMEZONE) or that names a known zone.
+- Anything else leaves Exchange unchanged, with one line in the log; the mail has gone out either way.
+- The answer reaches the CalDAV calendar with the next sync of the folder, which follows at once.
+
 ## State and health
 
 - The calendar folders are synced like the Contacts folders: a first download from key 0, staged and shown in one step
@@ -47,7 +62,7 @@ The login is that of IMAP: the Exchange user name and password, the same allow-l
 
 ## Limits
 
-- Read only. Answering invitations from the client is a separate decision, not planned yet.
+- Read only, except the answers to invitations above. A proposed new time is not supported.
 - Changes reach the client after the bridge's poll and the client's own, up to about 15 minutes each by default.
 - Tested against one Exchange 2019 mailbox and the fake server. 0.4.0 is released after a few weeks of comparison with a
   phone.

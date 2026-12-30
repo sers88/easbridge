@@ -86,6 +86,7 @@ What these do is explained in [CONTACTS.md](CONTACTS.md).
 | `EASBRIDGE_CALENDAR` | `off` | `on` or `off`: the read-only calendar over CalDAV (fork), see [CALENDAR.md](CALENDAR.md). Off together with `EASBRIDGE_CALDAV_ADDR` is a configuration error |
 | `EASBRIDGE_CALDAV_ADDR` | the listen IP, port `8444` | Where the CalDAV listener binds (TLS, the certificate of IMAP and SMTP) |
 | `EASBRIDGE_CALENDAR_INTERVAL` | `15m` | How often each calendar folder is synced (5 minutes to 24 hours) |
+| `EASBRIDGE_CALENDAR_RESPOND` | `off` | `on` or `off`: record the answers to invitations the client mails in the Exchange calendar, see [CALENDAR.md](CALENDAR.md#answers-to-invitations). Needs `EASBRIDGE_CALENDAR=on` |
 
 ## Running the container by hand
 

@@ -253,7 +253,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger, hooks *ser
 		}
 	}
 	if calLn != nil {
-		log.Info("the calendar is on: read-only CalDAV", "caldav", calLn.Addr().String(), "calendar_interval", cfg.CalendarInterval.String())
+		log.Info("the calendar is on: read-only CalDAV", "caldav", calLn.Addr().String(), "calendar_interval", cfg.CalendarInterval.String(), "meeting_responses", cfg.CalendarRespond)
 		if hooks != nil && hooks.onCalDAV != nil {
 			hooks.onCalDAV(calLn.Addr().String())
 		}
@@ -329,6 +329,7 @@ func engineConfig(c *config.Config) engine.Config {
 	if c.CalendarEnabled() {
 		ec.CalendarEnabled = true
 		ec.CalendarInterval = c.CalendarInterval
+		ec.CalendarRespond = c.CalendarRespond
 	}
 	return ec
 }

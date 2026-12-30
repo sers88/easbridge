@@ -509,3 +509,31 @@ func (a *Account) CalendarUIDOwner(folderID int64, uid string, staged bool) (str
 	}
 	return sid, err
 }
+
+// CalendarItem names one visible event of a calendar folder of the account.
+type CalendarItem struct {
+	FolderID       int64
+	FolderServerID string
+	ServerID       string
+}
+
+// CalendarItemsByUID returns the visible events that carry a UID, across the calendar
+// folders of the account (ADR-0018 of the fork owner: the event a meeting reply is for).
+// Within one folder a UID is unique, so more than one item means more than one folder.
+func (a *Account) CalendarItemsByUID(uid string) ([]CalendarItem, error) {
+	rows, err := a.db.r.Query(`SELECT f.id, f.server_id, e.server_id FROM calendar_events e JOIN calendar_folders f ON f.id = e.folder_id
+		WHERE f.account_id = ? AND e.staged = 0 AND e.uid = ? ORDER BY f.id, e.server_id`, a.ID, uid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []CalendarItem
+	for rows.Next() {
+		var it CalendarItem
+		if err := rows.Scan(&it.FolderID, &it.FolderServerID, &it.ServerID); err != nil {
+			return nil, err
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}

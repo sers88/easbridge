@@ -5,6 +5,7 @@ package eas
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -298,6 +299,42 @@ func TestRespondInvite_topLevelStatusOnly(t *testing.T) {
 	}
 	if res.Status != StatusOK {
 		t.Errorf("Status = %d", res.Status)
+	}
+}
+
+// easbridge patch 18: one instance of a series is named by InstanceId after RequestId.
+func TestRespondInviteInstance_sendsInstanceId(t *testing.T) {
+	var got *wbxml.Document
+	c, _, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got, _ = wbxml.Unmarshal(b, wbxml.DefaultRegistry())
+		doc := &wbxml.Document{Root: wbxml.E(wbxml.PageMeetingResponse, "MeetingResponse",
+			wbxml.E(wbxml.PageMeetingResponse, "Result", wbxml.E(wbxml.PageMeetingResponse, "Status", wbxml.Text("1"))))}
+		body, _ := wbxml.Marshal(doc, wbxml.DefaultRegistry())
+		w.Header().Set("Content-Type", "application/vnd.ms-sync.wbxml")
+		w.Write(body)
+	})
+	inst := time.Date(2027, 1, 18, 7, 0, 0, 0, time.UTC)
+	if _, err := c.RespondInviteInstance(context.Background(), "cal", "1:7", MeetingDecline, inst); err != nil {
+		t.Fatal(err)
+	}
+	req := got.Root.Find("Request")
+	var names []string
+	for _, ch := range req.Children {
+		if e, ok := ch.(*wbxml.Element); ok {
+			names = append(names, e.Name+"="+e.TextContent())
+		}
+	}
+	want := "UserResponse=3 CollectionId=cal RequestId=1:7 InstanceId=2027-01-18T07:00:00.000Z"
+	if s := strings.Join(names, " "); s != want {
+		t.Errorf("request %s, want %s", s, want)
+	}
+	// No instance: the request is that of RespondInvite.
+	if _, err := c.RespondInviteInstance(context.Background(), "cal", "1:7", MeetingAccept, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if got.Root.Find("InstanceId") != nil {
+		t.Error("InstanceId sent without an instance")
 	}
 }
 

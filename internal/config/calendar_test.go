@@ -31,6 +31,8 @@ func TestCalendarSettingsThatContradictEachOtherAreRefused(t *testing.T) {
 		"the CardDAV address":              {EnvCalendar, "on", EnvCalDAVAddr, "10.0.0.5:8443"},
 		"the IMAP address":                 {EnvCalendar, "on", EnvCalDAVAddr, "10.0.0.5:993"},
 		"too short an interval":            {EnvCalendar, "on", EnvCalendarInterval, "1m"},
+		"responses without the calendar":   {EnvCalendarRespond, "on"},
+		"a bad responses switch":           {EnvCalendar, "on", EnvCalendarRespond, "1"},
 	} {
 		args := append([]string{EnvListenIP, "10.0.0.5"}, kv...)
 		if _, err := Load(env(with(minimal(), args...))); err == nil {
@@ -38,5 +40,16 @@ func TestCalendarSettingsThatContradictEachOtherAreRefused(t *testing.T) {
 		} else if !strings.Contains(err.Error(), "EASBRIDGE_CAL") {
 			t.Errorf("%s: the error does not name the calendar variable: %v", name, err)
 		}
+	}
+}
+
+func TestMeetingResponsesAreOffByDefault(t *testing.T) {
+	c := mustLoad(t, with(minimal(), EnvListenIP, "10.0.0.5", EnvCalendar, "on"))
+	if c.CalendarRespond {
+		t.Error("meeting responses are on by default")
+	}
+	c = mustLoad(t, with(minimal(), EnvListenIP, "10.0.0.5", EnvCalendar, "on", EnvCalendarRespond, "on"))
+	if !c.CalendarRespond {
+		t.Error("EASBRIDGE_CALENDAR_RESPOND=on is ignored")
 	}
 }

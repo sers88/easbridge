@@ -3,7 +3,7 @@
 package version
 
 // Version is the EASBridge release.
-var Version = "0.4.0-rc.2"
+var Version = "0.4.0-rc.3"
 
 // UserAgent returns the default HTTP User-Agent for EAS requests.
 func UserAgent() string { return "easbridge/" + Version }

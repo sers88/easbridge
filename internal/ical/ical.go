@@ -1,11 +1,12 @@
 // Package ical renders the events of a calendar folder as iCalendar objects (RFC 5545)
 // for the read-only CalDAV calendar (ADR-0017 of the fork owner).
 //
-// This is the first cut, made for the engine (part 2): one VEVENT with its times in UTC
-// (or as dates for an all-day event), the summary, the location, the description, the
-// organizer, the busy status, the class and a cancelled status. The recurrence rule, the
-// exceptions, VTIMEZONE and the attendees come in part 3. The output is deterministic:
-// the same event gives the same bytes, so its ETag only moves when the event does.
+// A single event is one VEVENT with its times in UTC (or as dates for an all-day event).
+// A series is written in its own zone with its VTIMEZONE, the RRULE, an EXDATE per
+// deleted instance and an override VEVENT (RECURRENCE-ID) per changed one. The attendees
+// carry their PARTSTAT, and a meeting the user has not answered is STATUS:TENTATIVE.
+// The output is deterministic: the same event gives the same bytes, so its ETag only
+// moves when the event does.
 package ical
 
 import (
@@ -49,37 +50,91 @@ func FromEvent(account, folderServerID string, ev upstream.Event) (uid string, i
 func FromEventWithUID(uid string, ev upstream.Event) (string, []byte) {
 	var b strings.Builder
 	line := func(s string) { writeFolded(&b, s) }
+	form := formFor(ev)
 	line("BEGIN:VCALENDAR")
 	line("VERSION:2.0")
 	line("PRODID:" + ProdID)
 	line("CALSCALE:GREGORIAN")
+	if form.tz != nil {
+		writeVTimezone(line, form.tz)
+	}
+	writeVEvent(line, uid, ev, form, nil)
+	if ev.Recurrence != nil {
+		for _, x := range sortedExceptions(ev.Exceptions) {
+			if !x.Deleted && !x.Original.IsZero() {
+				x := x
+				writeVEvent(line, uid, ev, form, &x)
+			}
+		}
+	}
+	line("END:VCALENDAR")
+	return uid, []byte(b.String())
+}
+
+// writeVEvent writes the VEVENT of an event, or with x the override of one instance of
+// its series (RECURRENCE-ID, the instance's own values over the master's).
+func writeVEvent(line func(string), uid string, ev upstream.Event, form timeForm, x *upstream.Exception) {
+	start, end := ev.Start, ev.End
+	subject, location, body := ev.Subject, ev.Location, ev.Body
+	busy, reminder := ev.BusyStatus, ev.Reminder
+	if x != nil {
+		dur := ev.End.Sub(ev.Start)
+		start = x.Original
+		if !x.Start.IsZero() {
+			start = x.Start
+		}
+		end = start.Add(dur)
+		if !x.End.IsZero() && !x.End.Before(start) {
+			end = x.End
+		}
+		subject, location, body = nonEmpty(x.Subject, subject), nonEmpty(x.Location, location), nonEmpty(x.Body, body)
+		if x.BusyStatus > 0 {
+			busy = x.BusyStatus
+		}
+		if x.Reminder > 0 {
+			reminder = x.Reminder
+		}
+	}
 	line("BEGIN:VEVENT")
 	line("UID:" + Escape(uid))
 	// DTSTAMP is required; the start keeps the bytes stable (Exchange sends no stamp the
 	// library reads, and the time of rendering would move the ETag on every sync).
-	line("DTSTAMP:" + utcStamp(ev.Start))
+	line("DTSTAMP:" + utcStamp(start))
+	if x != nil {
+		line(form.prop("RECURRENCE-ID", x.Original))
+	}
 	if ev.AllDay {
-		start := allDayDate(ev.Start, ev.TimeZone)
-		end := allDayDate(ev.End, ev.TimeZone)
-		if !end.After(start) {
-			end = start.AddDate(0, 0, 1)
+		s := allDayDate(start, ev.TimeZone)
+		e := allDayDate(end, ev.TimeZone)
+		if !e.After(s) {
+			e = s.AddDate(0, 0, 1)
 		}
-		line("DTSTART;VALUE=DATE:" + start.Format("20060102"))
-		line("DTEND;VALUE=DATE:" + end.Format("20060102"))
+		line("DTSTART;VALUE=DATE:" + s.Format("20060102"))
+		line("DTEND;VALUE=DATE:" + e.Format("20060102"))
 	} else {
-		line("DTSTART:" + utcStamp(ev.Start))
-		if !ev.End.IsZero() && !ev.End.Before(ev.Start) {
-			line("DTEND:" + utcStamp(ev.End))
+		line(form.prop("DTSTART", start))
+		if !end.IsZero() && !end.Before(start) {
+			line(form.prop("DTEND", end))
 		}
 	}
-	if ev.Subject != "" {
-		line("SUMMARY:" + Escape(ev.Subject))
+	if x == nil && ev.Recurrence != nil {
+		if rule := rrule(ev.Recurrence, form.until(ev.Recurrence.Until)); rule != "" {
+			line("RRULE:" + rule)
+		}
+		for _, d := range sortedExceptions(ev.Exceptions) {
+			if d.Deleted && !d.Original.IsZero() {
+				line(form.prop("EXDATE", d.Original))
+			}
+		}
 	}
-	if ev.Location != "" {
-		line("LOCATION:" + Escape(ev.Location))
+	if subject != "" {
+		line("SUMMARY:" + Escape(subject))
 	}
-	if ev.Body != "" {
-		line("DESCRIPTION:" + Escape(ev.Body))
+	if location != "" {
+		line("LOCATION:" + Escape(location))
+	}
+	if body != "" {
+		line("DESCRIPTION:" + Escape(body))
 	}
 	if ev.OrganizerEmail != "" {
 		org := "ORGANIZER"
@@ -88,34 +143,44 @@ func FromEventWithUID(uid string, ev upstream.Event) (string, []byte) {
 		}
 		line(org + ":mailto:" + ev.OrganizerEmail)
 	}
+	for _, a := range ev.Attendees {
+		if s := attendeeLine(a); s != "" {
+			line(s)
+		}
+	}
 	switch ev.Sensitivity {
 	case 1, 2:
 		line("CLASS:PRIVATE")
 	case 3:
 		line("CLASS:CONFIDENTIAL")
 	}
-	if ev.BusyStatus == 0 {
+	if busy == 0 {
 		line("TRANSP:TRANSPARENT")
 	} else {
 		line("TRANSP:OPAQUE")
 	}
-	if ev.MeetingStatus == 5 || ev.MeetingStatus == 7 {
+	// A meeting the user has not answered (or answered tentatively) is TENTATIVE, so a
+	// client can tell it from an accepted one; X-EASBRIDGE-RESPONSE keeps the answer.
+	switch {
+	case ev.MeetingStatus == 5 || ev.MeetingStatus == 7:
 		line("STATUS:CANCELLED")
-	} else if ev.BusyStatus == 1 {
+	case ev.ResponseType == 2 || ev.ResponseType == 5 || busy == 1:
 		line("STATUS:TENTATIVE")
+	case ev.MeetingStatus != 0:
+		line("STATUS:CONFIRMED")
 	}
-	if ev.Reminder > 0 {
+	if ev.ResponseType >= 2 && ev.ResponseType <= 5 {
+		line("X-EASBRIDGE-RESPONSE:" + partStat(ev.ResponseType))
+	}
+	if reminder > 0 {
 		line("BEGIN:VALARM")
 		line("ACTION:DISPLAY")
-		line("DESCRIPTION:" + Escape(nonEmpty(ev.Subject, "Reminder")))
-		line("TRIGGER:-PT" + strconv.Itoa(ev.Reminder) + "M")
+		line("DESCRIPTION:" + Escape(nonEmpty(subject, "Reminder")))
+		line("TRIGGER:-PT" + strconv.Itoa(reminder) + "M")
 		line("END:VALARM")
 	}
 	line("END:VEVENT")
-	line("END:VCALENDAR")
-	return uid, []byte(b.String())
 }
-
 func nonEmpty(s, def string) string {
 	if s == "" {
 		return def

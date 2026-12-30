@@ -2,6 +2,26 @@
 
 All notable changes to EASBridge. The format follows Keep a Changelog; versions follow semantic versioning.
 
+## [0.4.0-rc.3] - 2026-12-30
+
+The third test build of the read-only calendar. The database goes to schema 10: the calendar cache is dropped once and
+downloaded again from Exchange at the first start (0.4.0-rc.2 cannot open it afterwards).
+
+### Added
+
+- Calendar: recurring meetings are rendered as series. The RRULE comes from the Exchange recurrence (daily, weekly,
+  monthly, the Nth weekday of a month, yearly), a deleted instance is an EXDATE and a changed one an override VEVENT with
+  RECURRENCE-ID. A series is written in its own time zone with a VTIMEZONE, so its weekdays and daylight saving shifts
+  are the organizer's. Single events stay in UTC.
+- Calendar: the attendees, with their role and answer (PARTSTAT).
+- Calendar: the user's own answer to a meeting. An invitation not answered yet (or answered tentatively) is
+  `STATUS:TENTATIVE` and carries `X-EASBRIDGE-RESPONSE`; an answered meeting is `STATUS:CONFIRMED`.
+- Vendored go-activesync patch 17: `EventItem.ResponseType`.
+
+### Fixed
+
+- Calendar: a recurring meeting showed only its first instance, often long past, so a weekly meeting seemed missing
+  (issue #3).
 ## [0.4.0-rc.2] - 2026-12-30
 
 The second test build of the read-only calendar. The database stays at schema 9.
@@ -29,6 +49,7 @@ The database goes to schema 9 (two new tables and a column); 0.3.3 cannot open i
 
 - An event is rendered as one VEVENT in UTC: recurrence, exceptions, the time zone and the attendees are not rendered yet,
   so a recurring meeting shows its first instance only.
+
 ## [0.3.3] - 2026-12-29
 
 Fork build (sers88/easbridge) on top of 0.3.2. Behaviour, configuration and the database are unchanged.

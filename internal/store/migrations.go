@@ -373,4 +373,12 @@ CREATE INDEX calendar_events_name ON calendar_events(folder_id, name) WHERE stag
 
 ALTER TABLE accounts ADD COLUMN calendar_folders_kept INTEGER NOT NULL DEFAULT 0;
 `,
+	// 10: the calendar renderer of 0.4.0-rc.3 writes the recurrence, the exceptions, the
+	// time zone and the attendees. The objects stored are rendered output only, so the
+	// cache is dropped once and downloaded again from Exchange (as when the feature is
+	// turned off and on).
+	`UPDATE accounts SET calendar_folders_kept = 0 WHERE calendar_folders_kept != 0;
+DELETE FROM calendar_events;
+DELETE FROM calendar_folders;
+`,
 }

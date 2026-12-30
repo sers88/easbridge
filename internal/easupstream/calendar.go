@@ -51,7 +51,7 @@ func toEvent(e *eas.EventItem) upstream.Event {
 		ServerID: e.ServerID, UID: e.UID,
 		Subject: e.Subject, Location: e.Location, Body: e.Body,
 		Start: e.StartTime.UTC(), End: e.EndTime.UTC(), AllDay: e.AllDayEvent,
-		BusyStatus: e.BusyStatus, Sensitivity: e.Sensitivity, MeetingStatus: e.MeetingStatus,
+		BusyStatus: e.BusyStatus, Sensitivity: e.Sensitivity, MeetingStatus: e.MeetingStatus, ResponseType: e.ResponseType,
 		Reminder:      e.Reminder,
 		OrganizerName: e.OrganizerName, OrganizerEmail: e.OrganizerEmail,
 	}
@@ -103,7 +103,7 @@ func eventFieldNames(lists ...[]eas.EventItem) []string {
 				{"Body", e.Body != ""}, {"StartTime", !e.StartTime.IsZero()}, {"EndTime", !e.EndTime.IsZero()},
 				{"AllDayEvent", e.AllDayEvent}, {"BusyStatus", e.BusyStatus != 0},
 				{"Sensitivity", e.Sensitivity != 0}, {"MeetingStatus", e.MeetingStatus != 0},
-				{"Reminder", e.Reminder != 0}, {"Organizer", e.OrganizerEmail != "" || e.OrganizerName != ""},
+				{"Reminder", e.Reminder != 0}, {"ResponseType", e.ResponseType != 0}, {"Organizer", e.OrganizerEmail != "" || e.OrganizerName != ""},
 				{"Attendees", len(e.Attendees) > 0}, {"Recurrence", e.Recurrence != nil},
 				{"Exceptions", len(e.Exceptions) > 0}, {"TimeZone", e.TimeZoneRaw != ""},
 			} {
@@ -114,7 +114,7 @@ func eventFieldNames(lists ...[]eas.EventItem) []string {
 		}
 	}
 	order := []string{"UID", "Subject", "Location", "Body", "StartTime", "EndTime", "AllDayEvent", "BusyStatus",
-		"Sensitivity", "MeetingStatus", "Reminder", "Organizer", "Attendees", "Recurrence", "Exceptions", "TimeZone"}
+		"Sensitivity", "MeetingStatus", "Reminder", "ResponseType", "Organizer", "Attendees", "Recurrence", "Exceptions", "TimeZone"}
 	var out []string
 	for _, n := range order {
 		if present[n] {

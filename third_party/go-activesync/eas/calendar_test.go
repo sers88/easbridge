@@ -415,6 +415,7 @@ func TestParseCalendarField_allFields(t *testing.T) {
 		{"BusyStatus", "2", func(e *EventItem) bool { return e.BusyStatus == 2 }},
 		{"Sensitivity", "1", func(e *EventItem) bool { return e.Sensitivity == 1 }},
 		{"MeetingStatus", "3", func(e *EventItem) bool { return e.MeetingStatus == 3 }},
+		{"ResponseType", "5", func(e *EventItem) bool { return e.ResponseType == 5 }}, // easbridge patch 17
 		{"Reminder", "15", func(e *EventItem) bool { return e.Reminder == 15 }},
 		{"OrganizerName", "Alice", func(e *EventItem) bool { return e.OrganizerName == "Alice" }},
 		{"OrganizerEmail", "alice@x", func(e *EventItem) bool { return e.OrganizerEmail == "alice@x" }},

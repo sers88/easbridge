@@ -32,6 +32,9 @@ type EventItem struct {
 	Sensitivity   int
 	MeetingStatus int
 	Reminder      int
+	// ResponseType is the user's own answer to a meeting (easbridge patch 17): 0 none,
+	// 1 organizer, 2 tentative, 3 accepted, 4 declined, 5 not responded.
+	ResponseType int
 
 	OrganizerName  string
 	OrganizerEmail string
@@ -306,6 +309,8 @@ func parseCalendarField(out *EventItem, el *wbxml.Element) {
 		out.MeetingStatus = atoi(el.TextContent())
 	case "Reminder":
 		out.Reminder = atoi(el.TextContent())
+	case "ResponseType":
+		out.ResponseType = atoi(el.TextContent()) // easbridge patch 17
 	case "OrganizerName":
 		out.OrganizerName = el.TextContent()
 	case "OrganizerEmail":

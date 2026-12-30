@@ -309,6 +309,9 @@ type Event struct {
 	Sensitivity int
 	// MeetingStatus 0 appointment, 1 meeting, 3 received meeting, 5 and 7 cancelled.
 	MeetingStatus int
+	// ResponseType is the user's own answer: 0 none, 1 organizer, 2 tentative, 3 accepted,
+	// 4 declined, 5 not responded.
+	ResponseType int
 	// Reminder is minutes before Start, 0 for none.
 	Reminder int
 

@@ -33,8 +33,8 @@ You need:
   implicit TLS.
 - **Docker.** The guided install uses Docker 24 or newer with the Compose v2 plugin.
 
-It does **not** support Exchange Online (it has no Basic authentication), tasks, notes, or writing contacts or calendar events back to
-Exchange. Your organisation may also need to approve the device: Exchange sees a new device called `easbridge` the first time.
+It does **not** support Exchange Online (it has no Basic authentication), tasks, notes, or writing contacts back to Exchange.
+The calendar of this fork is read only unless writes are switched on ([Fork additions](#fork-additions)). Your organisation may also need to approve the device: Exchange sees a new device called `easbridge` the first time.
 
 Not sure whether your server qualifies? Run `easbridge probe` before you install anything else. It tries your server with the same
 device and the same path the service will use, asks for the password without echo, and prints only statuses, counts and timings
@@ -67,6 +67,21 @@ screens, upgrading, uninstalling and troubleshooting.
 - **Contacts and the company directory, read only,** over CardDAV (port 8443): one address book per Contacts folder, and a Directory
   book that grows from the company directory ([CONTACTS.md](docs/CONTACTS.md)).
 
+## Fork additions
+
+This fork ([sers88/easbridge](https://github.com/sers88/easbridge)) adds, each off by default:
+
+- **Calendar over CalDAV** (`EASBRIDGE_CALENDAR=on`, port 8444): every calendar folder of the mailbox, recurring meetings
+  with their exceptions and time zones, attendees, and a colour by the user's answer (unanswered, tentative, declined or
+  cancelled) ([CALENDAR.md](docs/CALENDAR.md)).
+- **Answers to invitations** (`EASBRIDGE_CALENDAR_RESPOND=on`): the reply the client mails is also recorded in the Exchange
+  calendar, so the phone and Outlook show it ([CALENDAR.md](docs/CALENDAR.md#answers-to-invitations)).
+- **Writing the user's own events** (`EASBRIDGE_CALENDAR_WRITE=on`): a CalDAV client creates, moves and deletes events in the
+  Exchange calendar; with protocol 16.x Exchange mails the attendees itself. Invitations of others, series, single occurrences
+  and all-day events stay read only ([CALENDAR.md](docs/CALENDAR.md#writing-events)).
+- **Conversations by Thread-Index** (`EASBRIDGE_THREAD_INDEX=on`): replies whose parent is not in the mailbox are threaded with
+  their Exchange conversation; `EASBRIDGE_THREAD_INDEX_REBUILD` rewrites the mail already stored once
+  ([THREADING.md](docs/THREADING.md)).
 ## Security in brief
 
 - **Credentials pass through and are never stored.** The mailbox password lives in memory only and is scrubbed from logs.
@@ -93,14 +108,18 @@ Configuration is environment variables. With the guided install, `init` writes t
 | `EASBRIDGE_LISTEN_IP` | (unset) | The one address the listeners bind; unset means all of the container's addresses |
 | `EASBRIDGE_TLS_NAMES` | (unset) | Extra names for the automatic certificate |
 | `EASBRIDGE_CONTACTS` | `on` | `off` turns off contacts, company directory lookups and the CardDAV listener |
+| `EASBRIDGE_CALENDAR` | `off` | Fork: `on` syncs the calendar and starts the CalDAV listener |
+| `EASBRIDGE_CALENDAR_RESPOND` | `off` | Fork: `on` records the answers to invitations in Exchange |
+| `EASBRIDGE_CALENDAR_WRITE` | `off` | Fork: `on` lets CalDAV clients write the user's own events |
+| `EASBRIDGE_THREAD_INDEX` | `off` | Fork: `on` threads mail by the Exchange conversation |
 
 Every setting, the TLS modes, how to hand the CA to MailFlow and how to run the container by hand are in
 [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
 ## Limits
 
-- No tasks or notes. Contacts and the calendar are read only; the calendar (fork, `EASBRIDGE_CALENDAR=on`) is off by default,
-  see [docs/CALENDAR.md](docs/CALENDAR.md).
+- No tasks or notes. Contacts are read only. The calendar (fork) is off by default and read only unless
+  `EASBRIDGE_CALENDAR_WRITE=on`; series and all-day events are never written, see [docs/CALENDAR.md](docs/CALENDAR.md).
 - Drafts that the client saves live only in EASBridge, not on Exchange.
 - COPY is refused (EAS has no copy); MOVE works. There is no server-side search; SEARCH runs over the local cache.
 - Widening `EASBRIDGE_FILTER` after the first sync brings older mail in as new messages. Choose the window before the first start.
@@ -125,6 +144,8 @@ strategy, the mutation checks and what the real server taught.
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Every setting, TLS, listening addresses, device identity, running the container by hand |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | The probe, first-run checks, first sync, Bcc, health, all limits |
 | [docs/CONTACTS.md](docs/CONTACTS.md) | Contacts, the company directory, the full sweep, the CardDAV server |
+| [docs/CALENDAR.md](docs/CALENDAR.md) | Fork: the calendar over CalDAV, answers to invitations, writing events |
+| [docs/THREADING.md](docs/THREADING.md) | Fork: conversations by Thread-Index and the rebuild of stored mail |
 | [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md) | What protects the password, the mailbox and the network |
 | [SECURITY.md](SECURITY.md) | Reporting a vulnerability, supported versions, scope |
 | [docs/TESTING.md](docs/TESTING.md) | The test strategy and what a real Exchange taught |

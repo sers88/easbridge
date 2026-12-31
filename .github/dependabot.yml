@@ -1,17 +1,33 @@
 version: 2
+# Weekly version updates (outdated dependencies) and, separately, security updates.
+# third_party/go-activesync is a patched copy (PATCHES.md) and is updated by hand.
 updates:
   - package-ecosystem: gomod
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      go-minor-and-patch:
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ["*"]
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+  - package-ecosystem: npm
+    directory: /compat
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      compat-minor-and-patch:
+        update-types: [minor, patch]

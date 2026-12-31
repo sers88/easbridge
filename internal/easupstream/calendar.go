@@ -135,3 +135,66 @@ func (m *Mailbox) RespondMeeting(ctx context.Context, folderID, itemID string, r
 	_, err := m.cl.RespondInviteInstance(ctx, folderID, itemID, eas.MeetingResponseChoice(response), instance)
 	return mapError("MeetingResponse", err)
 }
+
+// CreateEvent implements upstream.Mailbox (vendored patch 19).
+func (m *Mailbox) CreateEvent(ctx context.Context, folderID, key string, ev upstream.Event, clientUID string) (*upstream.EventWritten, error) {
+	if err := m.ready(); err != nil {
+		return nil, err
+	}
+	m.st.prime(folderID, key)
+	res, err := m.cl.CreateEvent16(ctx, folderID, eventWrite(ev, clientUID))
+	newKey, _ := m.st.take(folderID)
+	if err != nil {
+		return nil, mapError("Sync", err)
+	}
+	return &upstream.EventWritten{ServerID: res.ServerID, UID: res.UID, NewKey: newKey}, nil
+}
+
+// ChangeEvent implements upstream.Mailbox (vendored patch 19).
+func (m *Mailbox) ChangeEvent(ctx context.Context, folderID, key, serverID string, ev upstream.Event) (string, error) {
+	if err := m.ready(); err != nil {
+		return "", err
+	}
+	m.st.prime(folderID, key)
+	err := m.cl.ChangeEvent16(ctx, folderID, serverID, eventWrite(ev, ""))
+	newKey, _ := m.st.take(folderID)
+	if err != nil {
+		return "", mapError("Sync", err)
+	}
+	return newKey, nil
+}
+
+// DeleteEvent implements upstream.Mailbox (vendored patch 19).
+func (m *Mailbox) DeleteEvent(ctx context.Context, folderID, key, serverID string) (string, error) {
+	if err := m.ready(); err != nil {
+		return "", err
+	}
+	m.st.prime(folderID, key)
+	err := m.cl.DeleteEvent16(ctx, folderID, serverID)
+	newKey, _ := m.st.take(folderID)
+	if err != nil {
+		return "", mapError("Sync", err)
+	}
+	return newKey, nil
+}
+
+func eventWrite(ev upstream.Event, clientUID string) eas.EventWrite {
+	w := eas.EventWrite{
+		Subject: ev.Subject, Location: ev.Location, Body: ev.Body, Start: ev.Start, End: ev.End,
+		BusyStatus: ev.BusyStatus, Sensitivity: ev.Sensitivity, Reminder: ev.Reminder, ClientUID: clientUID,
+	}
+	for _, a := range ev.Attendees {
+		w.Attendees = append(w.Attendees, eas.EventAttendee{Name: a.Name, Email: a.Email, AttendeeType: a.Type})
+	}
+	if tz := ev.TimeZone; tz != nil {
+		rule := func(r upstream.TransitionRule) eas.SystemTime {
+			return eas.SystemTime{Year: uint16(r.Year), Month: uint16(r.Month), DayOfWeek: uint16(r.DayOfWeek),
+				Day: uint16(r.Day), Hour: uint16(r.Hour), Minute: uint16(r.Minute)}
+		}
+		z := eas.EASTimeZone{BiasMinutes: int32(tz.Bias), StandardName: tz.StandardName, DaylightName: tz.DaylightName,
+			StandardDate: rule(tz.StandardDate), DaylightDate: rule(tz.DaylightDate),
+			StandardBias: int32(tz.StandardBias), DaylightBias: int32(tz.DaylightBias)}
+		w.TimeZone = z.Encode()
+	}
+	return w
+}

@@ -2,6 +2,15 @@
 
 All notable changes to EASBridge. The format follows Keep a Changelog; versions follow semantic versioning.
 
+## [0.4.0-rc.8] - 2026-12-31
+
+### Added
+
+- Calendar: `EASBRIDGE_CALENDAR_WRITE=on` lets CalDAV clients create, change and delete the user's own events (PUT and
+  DELETE); Exchange mails the invitations, updates and cancellations itself (protocol 16.x). Invitations of others,
+  cancelled meetings, series, single occurrences and all-day events are refused with 403. Off by default, see
+  docs/CALENDAR.md. Vendored go-activesync patch 19.
+
 ## [0.4.0-rc.7] - 2026-12-31
 
 ### Added

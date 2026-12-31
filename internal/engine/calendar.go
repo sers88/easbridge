@@ -93,6 +93,8 @@ func (a *Account) calendarStep(now time.Time) bool {
 // syncCalendarFolder performs one Sync round trip for a calendar folder and commits the
 // rendered events with the new key.
 func (a *Account) syncCalendarFolder(id int64) {
+	a.calmu.Lock()
+	defer a.calmu.Unlock()
 	f, err := a.st.CalendarFolderByID(id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {

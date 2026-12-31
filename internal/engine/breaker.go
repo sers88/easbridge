@@ -412,3 +412,27 @@ func (g *guard) AcknowledgeWipe(ctx context.Context, accountOnly bool) error {
 // dbFailure reports whether err is a failure of the local database itself, as
 // opposed to a refusal by the engine's own logic.
 func dbFailure(err error) bool { return store.IsDBError(err) }
+
+func (g *guard) CreateEvent(ctx context.Context, folderID, key string, ev upstream.Event, clientUID string) (*upstream.EventWritten, error) {
+	if err := g.pre(); err != nil {
+		return nil, err
+	}
+	r, err := g.Mailbox.CreateEvent(ctx, folderID, key, ev, clientUID)
+	return r, g.post(err)
+}
+
+func (g *guard) ChangeEvent(ctx context.Context, folderID, key, serverID string, ev upstream.Event) (string, error) {
+	if err := g.pre(); err != nil {
+		return "", err
+	}
+	k, err := g.Mailbox.ChangeEvent(ctx, folderID, key, serverID, ev)
+	return k, g.post(err)
+}
+
+func (g *guard) DeleteEvent(ctx context.Context, folderID, key, serverID string) (string, error) {
+	if err := g.pre(); err != nil {
+		return "", err
+	}
+	k, err := g.Mailbox.DeleteEvent(ctx, folderID, key, serverID)
+	return k, g.post(err)
+}

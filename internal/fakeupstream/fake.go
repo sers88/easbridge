@@ -217,6 +217,7 @@ type account struct {
 	contacts       map[string]*contactFolder  // Contacts folders by ServerId (contacts.go)
 	calendars      map[string]*calendarFolder // calendar folders by ServerId (calendar.go)
 	responses      []MeetingResponse          // RespondMeeting calls (calendar.go)
+	calWrites      []string                   // CreateEvent/ChangeEvent/DeleteEvent calls (calendar.go)
 }
 
 // AddUser creates a mailbox with the standard folders (Inbox, Drafts, Deleted

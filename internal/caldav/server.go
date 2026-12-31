@@ -53,7 +53,17 @@ type Options struct {
 	// CalendarName is the display name of the calendar of the default Calendar folder;
 	// empty keeps the folder's own name.
 	CalendarName string
-	Log          *slog.Logger
+	// Writer, if set, takes the PUT and DELETE of events (ADR-0023 of the fork owner): it
+	// returns the running engine of a user, nil when there is none. Without it the
+	// calendars are read-only.
+	Writer func(user string) Writer
+	Log    *slog.Logger
+}
+
+// Writer writes the events of a user's calendars (an *engine.Account).
+type Writer interface {
+	PutCalendarEvent(folderID int64, name string, ics []byte, pre engine.Precondition) (created bool, err error)
+	DeleteCalendarEvent(folderID int64, name string, pre engine.Precondition) error
 }
 
 // Server is the CalDAV server.
@@ -125,6 +135,16 @@ func (k kind) String() string {
 	return [...]string{"root", "dav", "principal", "home", "calendar", "event"}[k]
 }
 
+// allow is the Allow header of a resource: an event also takes PUT and DELETE when the
+// calendars are writable.
+func (s *Server) allow(k kind) string {
+	a := k.allow()
+	if s.o.Writer != nil && k == kEvent {
+		a += ", PUT, DELETE"
+	}
+	return a
+}
+
 func (k kind) allow() string {
 	switch k {
 	case kCalendar:
@@ -182,7 +202,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("DAV", davHeader)
-		w.Header().Set("Allow", k.allow())
+		w.Header().Set("Allow", s.allow(k))
 		w.Header().Set("Content-Length", "0")
 		w.WriteHeader(http.StatusOK)
 	case "PROPFIND":
@@ -197,7 +217,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if k != kCalendar {
-			w.Header().Set("Allow", k.allow())
+			w.Header().Set("Allow", s.allow(k))
 			http.Error(w, "REPORT is only answered on a calendar", http.StatusMethodNotAllowed)
 			return
 		}
@@ -208,11 +228,28 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if k != kEvent {
-			w.Header().Set("Allow", k.allow())
+			w.Header().Set("Allow", s.allow(k))
 			http.Error(w, "this is a collection; PROPFIND lists it", http.StatusMethodNotAllowed)
 			return
 		}
 		s.getEvent(w, r, user, cal, name)
+	case http.MethodPut, http.MethodDelete:
+		if s.o.Writer == nil {
+			w.Header().Set("Allow", allAllowed)
+			http.Error(w, "this calendar is read-only", http.StatusMethodNotAllowed)
+			return
+		}
+		if !found {
+			http.NotFound(w, r)
+			return
+		}
+		if k != kEvent {
+			w.Header().Set("Allow", s.allow(k))
+			http.Error(w, "only an event can be written", http.StatusMethodNotAllowed)
+			return
+		}
+		res = "event-write"
+		s.writeEvent(w, r, user, cal, name)
 	default:
 		w.Header().Set("Allow", allAllowed)
 		w.Header().Set("DAV", davHeader)

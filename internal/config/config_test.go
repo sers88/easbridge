@@ -371,3 +371,23 @@ func TestLoadThreadIndex(t *testing.T) {
 		t.Error("a bad on/off value must be refused")
 	}
 }
+
+func TestLoadCalendarWrite(t *testing.T) {
+	base := map[string]string{EnvEASURL: "https://x.test/Microsoft-Server-ActiveSync", EnvAllowedUsers: "a@b.test",
+		EnvIMAPAddr: "10.0.0.20:993", EnvSMTPAddr: "10.0.0.20:465"}
+	if c, err := Load(env(base)); err != nil || c.CalendarWrite {
+		t.Fatalf("default: %v", err)
+	}
+	base[EnvCalendarWrite] = "on"
+	if _, err := Load(env(base)); err == nil {
+		t.Error("writes without the calendar must be refused")
+	}
+	base[EnvCalendar] = "on"
+	if c, err := Load(env(base)); err != nil || !c.CalendarWrite {
+		t.Fatalf("on: %v", err)
+	}
+	base[EnvCalendarWrite] = "yes"
+	if _, err := Load(env(base)); err == nil {
+		t.Error("a bad value must be refused")
+	}
+}

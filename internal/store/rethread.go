@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-// The one-time rebuild of the stored mail for ADR-0019 of the fork owner: the stored
+// The one-time rebuild of the stored mail for ADR-0022 of the fork owner: the stored
 // bytes of every message are rewritten (the conversation's stand-in root first in
 // References), and a folder where any message changed gets a new UIDVALIDITY, because
 // IMAP forbids new bytes under an old UID: clients drop their copy of the folder and

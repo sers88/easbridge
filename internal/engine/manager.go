@@ -669,3 +669,7 @@ func (m *Manager) wipeCore(from *Account, ack upstream.Mailbox, accountOnly bool
 	}
 	m.dbp.Store(ndb)
 }
+
+// Running returns the running engine of a user, nil when there is none (the CalDAV
+// writes of ADR-0023 of the fork owner go through it).
+func (m *Manager) Running(user string) *Account { return m.running(user) }

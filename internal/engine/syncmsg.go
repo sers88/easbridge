@@ -388,7 +388,7 @@ func (a *Account) insertServerMessage(tx *store.Tx, f *store.Folder, serverID st
 		}
 	}
 	if a.cfg.ThreadIndex {
-		// ADR-0019 of the fork owner: the conversation's stand-in root first in
+		// ADR-0022 of the fork owner: the conversation's stand-in root first in
 		// References, before the bytes are stored, so size, header and body agree.
 		mime, _ = threadindex.Root(mime)
 	}

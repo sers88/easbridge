@@ -31,7 +31,9 @@ type harness struct {
 	fid  int64
 }
 
-func newHarness(t *testing.T) *harness {
+func newHarness(t *testing.T) *harness { return newHarnessWith(t, nil) }
+
+func newHarnessWith(t *testing.T, writer func(string) caldav.Writer) *harness {
 	t.Helper()
 	db, err := store.Open(filepath.Join(t.TempDir(), "data"))
 	if err != nil {
@@ -51,6 +53,7 @@ func newHarness(t *testing.T) *harness {
 		},
 		DB:           func() *store.DB { return db },
 		CalendarName: "Work calendar",
+		Writer:       writer,
 	})
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

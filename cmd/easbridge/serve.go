@@ -207,9 +207,10 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger, hooks *ser
 				}
 				return a.User(), nil
 			},
-			Ready: func(ctx context.Context, user string) { mgr.WaitHierarchy(ctx, user, 15*time.Second) },
-			DB:    mgr.DB,
-			Log:   log,
+			Ready:  func(ctx context.Context, user string) { mgr.WaitHierarchy(ctx, user, 15*time.Second) },
+			DB:     mgr.DB,
+			Log:    log,
+			Writer: calendarWriter(cfg, mgr),
 		})
 	}
 
@@ -258,7 +259,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger, hooks *ser
 		}
 	}
 	if calLn != nil {
-		log.Info("the calendar is on: read-only CalDAV", "caldav", calLn.Addr().String(), "calendar_interval", cfg.CalendarInterval.String(), "meeting_responses", cfg.CalendarRespond)
+		log.Info("the calendar is on", "caldav", calLn.Addr().String(), "calendar_interval", cfg.CalendarInterval.String(), "meeting_responses", cfg.CalendarRespond, "writes", cfg.CalendarWrite)
 		if hooks != nil && hooks.onCalDAV != nil {
 			hooks.onCalDAV(calLn.Addr().String())
 		}
@@ -336,6 +337,7 @@ func engineConfig(c *config.Config) engine.Config {
 		ec.CalendarEnabled = true
 		ec.CalendarInterval = c.CalendarInterval
 		ec.CalendarRespond = c.CalendarRespond
+		ec.CalendarWrite = c.CalendarWrite
 	}
 	return ec
 }
@@ -389,7 +391,7 @@ func newUpstream(cfg *config.Config, log *slog.Logger) (upstream.Factory, func()
 	return f, func() {}, nil
 }
 
-// rebuildThreads rewrites the stored mail once for ADR-0019 of the fork owner, when the
+// rebuildThreads rewrites the stored mail once for ADR-0022 of the fork owner, when the
 // mark asked for differs from the one of the last rebuild. It runs before the engine
 // and the listeners, so nothing else uses the database meanwhile.
 func rebuildThreads(cfg *config.Config, db *store.DB, log *slog.Logger) {
@@ -409,4 +411,18 @@ func rebuildThreads(cfg *config.Config, db *store.DB, log *slog.Logger) {
 		return
 	}
 	log.Info("the stored mail is rebuilt; clients download the changed folders again", "messages", res.Messages, "folders", res.Folders, "took", time.Since(start).Round(time.Second).String())
+}
+
+// calendarWriter hands the CalDAV server the engine that writes a user's events, when
+// EASBRIDGE_CALENDAR_WRITE is on (ADR-0023 of the fork owner); nil keeps it read-only.
+func calendarWriter(cfg *config.Config, mgr *engine.Manager) func(string) caldav.Writer {
+	if !cfg.CalendarWrite {
+		return nil
+	}
+	return func(user string) caldav.Writer {
+		if a := mgr.Running(user); a != nil {
+			return a
+		}
+		return nil
+	}
 }

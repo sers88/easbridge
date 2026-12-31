@@ -2,7 +2,7 @@
 #
 # easbridge: IMAP/SMTP in front of Exchange ActiveSync.
 #
-#   docker build -t local/easbridge:0.4.0-rc.7 --build-arg VERSION=0.4.0-rc.7 .
+#   docker build -t local/easbridge:0.4.0-rc.8 --build-arg VERSION=0.4.0-rc.8 .
 #
 # Static binary (CGO off, no libc), distroless nonroot runtime, no shell.
 #
@@ -27,7 +27,7 @@ COPY go.mod go.sum ./
 COPY third_party ./third_party
 RUN go mod download
 COPY . .
-ARG VERSION=0.4.0-rc.7
+ARG VERSION=0.4.0-rc.8
 # IMAGE overrides where `easbridge init` says the image lives (internal/version.Image); empty keeps
 # the default in the source. GOTAGS is empty for the real image: the production binary cannot contain
 # the fake upstream. `make e2e` builds a test image with GOTAGS=devfake; never publish that one.

@@ -426,6 +426,12 @@ type DirectoryResult struct {
 	Fields []string
 }
 
+// EventWritten is what Exchange answered to a new calendar item: its ServerId, its UID
+// (empty when the server sent none) and the new key of the folder.
+type EventWritten struct {
+	ServerID, UID, NewKey string
+}
+
 // Mailbox is one authenticated view of one Exchange mailbox.
 type Mailbox interface {
 	// Open checks the credentials and prepares the session: protocol version
@@ -471,6 +477,14 @@ type Mailbox interface {
 	// nothing to the organizer for it: the reply mail does that.
 	RespondMeeting(ctx context.Context, folderID, itemID string, response int, instance time.Time) error
 
+	// CreateEvent, ChangeEvent and DeleteEvent write one item of a calendar folder from
+	// the committed key (ADR-0023 of the fork owner) and hand back the new key, which the
+	// caller commits with the change; pending server changes stay for the next
+	// SyncCalendar. With protocol 16.x Exchange mails the attendees itself. clientUID is
+	// the client's UID of a new item.
+	CreateEvent(ctx context.Context, folderID, key string, ev Event, clientUID string) (*EventWritten, error)
+	ChangeEvent(ctx context.Context, folderID, key, serverID string, ev Event) (newKey string, err error)
+	DeleteEvent(ctx context.Context, folderID, key, serverID string) (newKey string, err error)
 	// Ping blocks until a watched folder has changes, the heartbeat expires or
 	// ctx ends. See PingResult for the status codes.
 	Ping(ctx context.Context, heartbeat time.Duration, folderIDs []string) (*PingResult, error)

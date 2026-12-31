@@ -223,6 +223,9 @@ type CalendarEventIn struct {
 	ServerID string
 	UID      string
 	ICS      []byte
+	// Name is the resource name of a new event a client wrote (ADR-0023 of the fork
+	// owner); empty derives it from the ServerId. An existing event keeps its name.
+	Name string
 }
 
 // CalendarBatch is one Sync round trip of a calendar folder, ready to be stored, with
@@ -286,7 +289,7 @@ func (t *Tx) ApplyCalendarBatch(folderID int64, b CalendarBatch) (CalendarBatchR
 		}
 		if _, err := t.tx.Exec(`INSERT INTO calendar_events(folder_id, server_id, name, uid, etag, ics, staged) VALUES (?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(folder_id, server_id, staged) DO UPDATE SET uid = excluded.uid, etag = excluded.etag, ics = excluded.ics`,
-			f.ID, e.ServerID, EventName(e.ServerID), e.UID, etag, e.ICS, staged); err != nil {
+			f.ID, e.ServerID, eventNameOf(e), e.UID, etag, e.ICS, staged); err != nil {
 			return res, err
 		}
 	}
@@ -536,4 +539,26 @@ func (a *Account) CalendarItemsByUID(uid string) ([]CalendarItem, error) {
 		out = append(out, it)
 	}
 	return out, rows.Err()
+}
+
+func eventNameOf(e CalendarEventIn) string {
+	if e.Name != "" {
+		return e.Name
+	}
+	return EventName(e.ServerID)
+}
+
+// CalendarEventItem is one visible event of a calendar by its resource name, with its
+// ServerId (ADR-0023 of the fork owner: the item a client changes or deletes).
+func (a *Account) CalendarEventItem(folderID int64, name string) (serverID string, ev *CalendarEvent, err error) {
+	e := &CalendarEvent{}
+	err = a.db.r.QueryRow(`SELECT e.server_id, e.name, e.uid, e.etag, e.ics FROM calendar_events e JOIN calendar_folders f ON f.id = e.folder_id
+		WHERE e.folder_id = ? AND f.account_id = ? AND e.staged = 0 AND e.name = ?`, folderID, a.ID, name).Scan(&serverID, &e.Name, &e.UID, &e.ETag, &e.ICS)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil, ErrNotFound
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	return serverID, e, nil
 }

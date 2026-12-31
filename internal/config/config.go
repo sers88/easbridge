@@ -112,7 +112,11 @@ type Config struct {
 	// fork owner): a meeting reply the client sends also records the answer in the user's
 	// own Exchange calendar (MeetingResponse). Needs the calendar.
 	CalendarRespond bool
-	// ThreadIndex (EASBRIDGE_THREAD_INDEX=on|off, default off, ADR-0019 of the fork
+	// CalendarWrite (EASBRIDGE_CALENDAR_WRITE=on|off, default off, ADR-0023 of the fork
+	// owner): CalDAV clients may create, change and delete the user's own events; Exchange
+	// mails the attendees. Needs Calendar.
+	CalendarWrite bool
+	// ThreadIndex (EASBRIDGE_THREAD_INDEX=on|off, default off, ADR-0022 of the fork
 	// owner): mail of one Exchange conversation names the same stand-in root first in
 	// References, so clients that thread by References group it.
 	ThreadIndex bool
@@ -188,6 +192,7 @@ const (
 	EnvCalDAVAddr       = "EASBRIDGE_CALDAV_ADDR"
 	EnvCalendarInterval = "EASBRIDGE_CALENDAR_INTERVAL"
 	EnvCalendarRespond  = "EASBRIDGE_CALENDAR_RESPOND"
+	EnvCalendarWrite    = "EASBRIDGE_CALENDAR_WRITE"
 	EnvThreadIndex      = "EASBRIDGE_THREAD_INDEX"
 	EnvThreadRebuild    = "EASBRIDGE_THREAD_INDEX_REBUILD"
 	EnvDirectoryDomains = "EASBRIDGE_DIRECTORY_DOMAINS"
@@ -441,6 +446,16 @@ func Load(getenv func(string) string) (*Config, error) {
 		}
 	default:
 		bad(EnvCalendarRespond, fmt.Errorf("want on or off, got %q", getenv(EnvCalendarRespond)))
+	}
+	switch v := strings.ToLower(strings.TrimSpace(getenv(EnvCalendarWrite))); v {
+	case "", "off":
+	case "on":
+		c.CalendarWrite = true
+		if !c.Calendar {
+			bad(EnvCalendarWrite, fmt.Errorf("on needs %s=on", EnvCalendar))
+		}
+	default:
+		bad(EnvCalendarWrite, fmt.Errorf("want on or off, got %q", getenv(EnvCalendarWrite)))
 	}
 	if !c.Calendar && c.CalDAVAddr != "" {
 		bad(EnvCalendar, fmt.Errorf("off, but %s is set (%s): set %s=on or remove it", EnvCalDAVAddr, c.CalDAVAddr, EnvCalendar))

@@ -215,6 +215,8 @@ type resource struct {
 	k   kind
 	cal *calInfo
 	ev  *store.CalendarEvent
+	// writable: the calendars take PUT and DELETE (ADR-0023 of the fork owner).
+	writable bool
 }
 
 func (rs resource) href() string {
@@ -316,12 +318,16 @@ func (rs resource) prop(n xml.Name) (string, bool) {
 			return `<C:supported-calendar-data><C:calendar-data content-type="text/calendar" version="2.0"/></C:supported-calendar-data>`, true
 		}
 	case n.Space == nsDAV && n.Local == "current-user-privilege-set":
+		if rs.writable && (rs.k == kCalendar || rs.k == kEvent) {
+			return "<D:current-user-privilege-set><D:privilege><D:read/></D:privilege><D:privilege><D:write/></D:privilege><D:privilege><D:write-content/></D:privilege><D:privilege><D:bind/></D:privilege><D:privilege><D:unbind/></D:privilege><D:privilege><D:read-current-user-privilege-set/></D:privilege></D:current-user-privilege-set>", true
+		}
 		return "<D:current-user-privilege-set><D:privilege><D:read/></D:privilege><D:privilege><D:read-current-user-privilege-set/></D:privilege></D:current-user-privilege-set>", true
 	}
 	return "", false
 }
 
 func (s *Server) writeProps(ms *multistatus, req propRequest, rs resource) {
+	rs.writable = s.o.Writer != nil
 	var found []string
 	var missing []xml.Name
 	switch {

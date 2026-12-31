@@ -1570,3 +1570,78 @@ func TestPatch16_theLocationOfProtocol16IsReadFromAirSyncBase(t *testing.T) {
 		t.Errorf("the calendar:Location of protocol 14 = %q", got)
 	}
 }
+
+// easbridge patch 19: a 16.x calendar write sends GetChanges=0, the 16.x item shape, and
+// reads the ServerId, the UID and the new key of the answer.
+func TestPatch19_calendarWriteFor16(t *testing.T) {
+	var got *wbxml.Document
+	status := "1"
+	c, _, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got, _ = wbxml.Unmarshal(b, wbxml.DefaultRegistry())
+		doc := &wbxml.Document{Root: wbxml.E(wbxml.PageAirSync, "Sync",
+			wbxml.E(wbxml.PageAirSync, "Collections", wbxml.E(wbxml.PageAirSync, "Collection",
+				wbxml.E(wbxml.PageAirSync, "SyncKey", wbxml.Text("K2")),
+				wbxml.E(wbxml.PageAirSync, "CollectionId", wbxml.Text("cal")),
+				wbxml.E(wbxml.PageAirSync, "Status", wbxml.Text("1")),
+				wbxml.E(wbxml.PageAirSync, "Responses", wbxml.E(wbxml.PageAirSync, "Add",
+					wbxml.E(wbxml.PageAirSync, "ClientId", wbxml.Text("1")),
+					wbxml.E(wbxml.PageAirSync, "ServerId", wbxml.Text("1:9")),
+					wbxml.E(wbxml.PageAirSync, "Status", wbxml.Text(status)),
+					wbxml.E(wbxml.PageAirSync, "ApplicationData", wbxml.E(wbxml.PageCalendar, "UID", wbxml.Text("EXUID"))))))))}
+		body, _ := wbxml.Marshal(doc, wbxml.DefaultRegistry())
+		w.Header().Set("Content-Type", "application/vnd.ms-sync.wbxml")
+		w.Write(body)
+	})
+	ctx := context.Background()
+	if _, err := c.CreateEvent16(ctx, "cal", EventWrite{Start: time.Now(), End: time.Now().Add(time.Hour)}); err == nil {
+		t.Fatal("a write without a committed key must be refused")
+	}
+	_ = c.cfg.State.SetSyncKey(ctx, "cal", "K1")
+	start := time.Date(2027, 1, 12, 7, 0, 0, 0, time.UTC)
+	res, err := c.CreateEvent16(ctx, "cal", EventWrite{Subject: "Plan", Location: "Room 1", Start: start, End: start.Add(time.Hour),
+		BusyStatus: 2, Attendees: []EventAttendee{{Email: "bob@example.test", Name: "Bob"}}, ClientUID: "plmail-1"})
+	if err != nil || res.ServerID != "1:9" || res.UID != "EXUID" {
+		t.Fatalf("create: %+v %v", res, err)
+	}
+	if k, _ := c.cfg.State.SyncKey(ctx, "cal"); k != "K2" {
+		t.Errorf("new key %q", k)
+	}
+	coll := got.Root.Find("Collection")
+	if g := findShallow(coll, "GetChanges", 1); g == nil || g.TextContent() != "0" {
+		t.Error("GetChanges=0 missing")
+	}
+	app := got.Root.Find("ApplicationData")
+	var names []string
+	for _, ch := range app.Children {
+		if e, ok := ch.(*wbxml.Element); ok {
+			names = append(names, e.Name)
+		}
+	}
+	want := "TimeZone AllDayEvent Body BusyStatus EndTime Location Sensitivity Subject StartTime MeetingStatus Attendees ClientUid"
+	if s := strings.Join(names, " "); s != want {
+		t.Errorf("item %s, want %s", s, want)
+	}
+	if l := findShallow(app, "Location", 1); l == nil || l.Codepage != wbxml.PageAirSyncBase || l.Find("DisplayName").TextContent() != "Room 1" {
+		t.Error("the location must be an airsyncbase:Location")
+	}
+	if at := app.Find("AttendeeType"); at == nil || at.TextContent() != "1" {
+		t.Error("an attendee needs its type in 16.x")
+	}
+	if app.Find("UID") != nil {
+		t.Error("a 16.x client must not send a UID")
+	}
+	status = "6"
+	if _, err := c.CreateEvent16(ctx, "cal", EventWrite{Start: start, End: start.Add(time.Hour)}); !IsStatusCode(err, 6) {
+		t.Errorf("an item status must surface: %v", err)
+	}
+	if err := c.ChangeEvent16(ctx, "cal", "1:9", EventWrite{Start: start, End: start.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if got.Root.Find("ClientUid") != nil || got.Root.Find("Change") == nil {
+		t.Error("a change carries the ServerId and no ClientUid")
+	}
+	if err := c.DeleteEvent16(ctx, "cal", "1:9"); err != nil || got.Root.Find("Delete") == nil {
+		t.Fatalf("delete: %v", err)
+	}
+}

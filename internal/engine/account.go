@@ -126,8 +126,11 @@ type Config struct {
 	// CalendarRespond: a meeting reply sent through SMTP also answers the meeting in
 	// Exchange (MeetingResponse, ADR-0018 of the fork owner). Needs CalendarEnabled.
 	CalendarRespond bool
+	// CalendarWrite: CalDAV clients may create, change and delete the user's own events
+	// (ADR-0023 of the fork owner). Needs CalendarEnabled.
+	CalendarWrite bool
 	// ThreadIndex: a message with an Exchange Thread-Index gets its conversation's
-	// stand-in root first in References when it is stored (ADR-0019 of the fork owner).
+	// stand-in root first in References when it is stored (ADR-0022 of the fork owner).
 	ThreadIndex bool
 }
 
@@ -386,7 +389,10 @@ type Account struct {
 	brk *breaker // pauses all Exchange traffic after repeated trouble
 
 	// worker state
-	wmu            sync.Mutex
+	wmu sync.Mutex
+	// calmu keeps a calendar write and a calendar sync from running at once: both move
+	// the folder's key.
+	calmu          sync.Mutex
 	reqs           []*request
 	fs             map[int64]*folderState
 	wantFolderSync bool

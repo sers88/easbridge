@@ -1,5 +1,5 @@
 // Package threadindex groups the mail of one Exchange conversation for clients that
-// thread by References (ADR-0019 of the fork owner).
+// thread by References (ADR-0022 of the fork owner).
 //
 // Exchange and Outlook give every message a Thread-Index: 22 bytes that name the
 // conversation (a reserved byte, a FILETIME and a GUID), and five more bytes per reply.

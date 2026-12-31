@@ -258,3 +258,122 @@ func (s *Server) Responses(user string) []MeetingResponse {
 	defer s.mu.Unlock()
 	return append([]MeetingResponse(nil), s.acct(user).responses...)
 }
+
+// calendarWrite checks the key of a calendar write and returns the folder and the items
+// the key knows.
+func calendarWrite(a *account, folderID, key string) (*calendarFolder, map[string]string, error) {
+	kf := calendarOf(a, folderID)
+	if kf == nil {
+		return nil, nil, &upstream.StatusError{Op: "Sync", Code: 8, Perm: true, Reason: "folder not found"}
+	}
+	snap := kf.keys[key]
+	if snap == nil || snap.serial < kf.invalidBefore {
+		return nil, nil, &upstream.StatusError{Op: "Sync", Code: 3, Reason: "invalid sync key"}
+	}
+	next := make(map[string]string, len(snap.known))
+	for k, v := range snap.known {
+		next[k] = v
+	}
+	return kf, next, nil
+}
+
+// CreateEvent implements upstream.Mailbox: the new item is the user's own (organizer),
+// a meeting when it has attendees, and the new key already knows it.
+func (m *Mailbox) CreateEvent(ctx context.Context, folderID, key string, ev upstream.Event, clientUID string) (*upstream.EventWritten, error) {
+	if err := m.gate(ctx, "CreateEvent", folderID); err != nil {
+		return nil, err
+	}
+	a, err := m.enter("CreateEvent")
+	if err != nil {
+		return nil, err
+	}
+	defer m.srv.mu.Unlock()
+	kf, next, err := calendarWrite(a, folderID, key)
+	if err != nil {
+		return nil, err
+	}
+	a.nextItem++
+	ev.ServerID = fmt.Sprintf("%s:%d", folderID, a.nextItem)
+	ev.UID = fmt.Sprintf("EX-%d", a.nextItem)
+	ev.ResponseType, ev.MeetingStatus = 1, 0
+	if len(ev.Attendees) > 0 {
+		ev.MeetingStatus = 1
+	}
+	cp := ev
+	kf.items[ev.ServerID] = &cp
+	next[ev.ServerID] = esig(&cp)
+	a.calWrites = append(a.calWrites, "create "+ev.ServerID+" "+clientUID)
+	return &upstream.EventWritten{ServerID: ev.ServerID, UID: ev.UID, NewKey: kf.issue(next, folderID)}, nil
+}
+
+// ChangeEvent implements upstream.Mailbox: the item takes the new fields and keeps its
+// ServerId, UID and the user's role.
+func (m *Mailbox) ChangeEvent(ctx context.Context, folderID, key, serverID string, ev upstream.Event) (string, error) {
+	if err := m.gate(ctx, "ChangeEvent", folderID); err != nil {
+		return "", err
+	}
+	a, err := m.enter("ChangeEvent")
+	if err != nil {
+		return "", err
+	}
+	defer m.srv.mu.Unlock()
+	kf, next, err := calendarWrite(a, folderID, key)
+	if err != nil {
+		return "", err
+	}
+	old := kf.items[serverID]
+	if old == nil {
+		return "", &upstream.StatusError{Op: "Sync", Code: 8, Perm: true, Reason: "object not found"}
+	}
+	ev.ServerID, ev.UID, ev.ResponseType, ev.MeetingStatus = serverID, old.UID, old.ResponseType, old.MeetingStatus
+	if len(ev.Attendees) > 0 && ev.MeetingStatus == 0 {
+		ev.MeetingStatus = 1
+	}
+	cp := ev
+	kf.items[serverID] = &cp
+	next[serverID] = esig(&cp)
+	a.calWrites = append(a.calWrites, "change "+serverID)
+	return kf.issue(next, folderID), nil
+}
+
+// DeleteEvent implements upstream.Mailbox.
+func (m *Mailbox) DeleteEvent(ctx context.Context, folderID, key, serverID string) (string, error) {
+	if err := m.gate(ctx, "DeleteEvent", folderID); err != nil {
+		return "", err
+	}
+	a, err := m.enter("DeleteEvent")
+	if err != nil {
+		return "", err
+	}
+	defer m.srv.mu.Unlock()
+	kf, next, err := calendarWrite(a, folderID, key)
+	if err != nil {
+		return "", err
+	}
+	if kf.items[serverID] == nil {
+		return "", &upstream.StatusError{Op: "Sync", Code: 8, Perm: true, Reason: "object not found"}
+	}
+	delete(kf.items, serverID)
+	delete(next, serverID)
+	a.calWrites = append(a.calWrites, "delete "+serverID)
+	return kf.issue(next, folderID), nil
+}
+
+// CalendarWrites returns the calendar writes of a user, in order.
+func (s *Server) CalendarWrites(user string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.acct(user).calWrites...)
+}
+
+// Event returns a copy of one event of a calendar folder (nil when there is none).
+func (s *Server) Event(user, folderID, id string) *upstream.Event {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e := calendarOf(s.acct(user), folderID).items[id]
+	if e == nil {
+		return nil
+	}
+	cp := *e
+	return &cp
+}

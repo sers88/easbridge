@@ -1,8 +1,8 @@
-# Calendar (read only, fork)
+# Calendar (fork)
 
 A fork feature, off by default: `EASBRIDGE_CALENDAR=on` syncs the calendar folders of the mailbox and serves them over
-CalDAV, read only. New events and changes are never written to Exchange; the one exception, off by default, is the answer to
-an invitation ([below](#answers-to-invitations)).
+CalDAV, read only by default. Two writes can be turned on, each off by default: the answer to an invitation
+([below](#answers-to-invitations)) and the user's own events ([below](#writing-events)).
 
 ## Turning it on
 
@@ -20,7 +20,7 @@ The login is that of IMAP: the Exchange user name and password, the same allow-l
 - Address: `https://<host>:8444/`. Discovery goes through `/.well-known/caldav`, `current-user-principal` and
   `calendar-home-set`; every calendar folder of the mailbox (the default one and the ones the user made) is one calendar.
 - Supported: PROPFIND, `calendar-query` with a VEVENT time range, `calendar-multiget`, GET, ETag and `getctag`. The
-  privilege set is `read`; every write gets 403. There is no `sync-collection`: a client polls `getctag`.
+  privilege set is `read`; every write gets 405 unless `EASBRIDGE_CALENDAR_WRITE` is on. There is no `sync-collection`: a client polls `getctag`.
 - The client must trust the CA of the bridge, as for IMAP ([CONFIGURATION.md](CONFIGURATION.md)).
 
 ## What an event looks like
@@ -69,3 +69,28 @@ MeetingResponse on the calendar item: for the whole meeting, or for one occurren
 - Changes reach the client after the bridge's poll and the client's own, up to about 15 minutes each by default.
 - Tested against one Exchange 2019 mailbox and the fake server. 0.4.0 is released after a few weeks of comparison with a
   phone.
+
+## Writing events
+
+With `EASBRIDGE_CALENDAR_WRITE=on` the calendars offer `write`, `bind` and `unbind`, and an event takes PUT and DELETE.
+A PUT of a new resource creates an item in the Exchange calendar folder, a PUT of an existing one replaces it, a DELETE
+deletes it. Each is one Exchange Sync command from the committed key (`GetChanges=0`, so no server change is lost);
+the event is stored, under the name the client chose, only after Exchange took it. The bridge stores the event as it
+renders it from the Exchange item, so a PUT answers without an ETag and the client reads the event again.
+
+With protocol 16.0 and 16.1 Exchange itself mails the invitations, the updates and the cancellations to the attendees
+when it takes the item (MS-ASCMD 3.1.5.5). The organizer is the mailbox; the client's own ATTENDEE line for the
+organizer is left out.
+
+What is taken: one VEVENT with a UID, a start and an end (or a duration) in UTC or with a TZID (a VTIMEZONE of the
+object, an `Etc/` zone or an IANA name), SUMMARY, LOCATION, DESCRIPTION, ATTENDEE (ROLE and CUTYPE give the type),
+CLASS, TRANSP and the first VALARM before the start.
+
+What is refused, with 403 and nothing sent to Exchange:
+
+- a change or a delete of an invitation of someone else (answer it from its mail instead), of a cancelled meeting or of
+  a series;
+- a recurring event, an override of one occurrence, an all-day event, a floating time, an object with a METHOD.
+
+`If-Match` and `If-None-Match: *` are checked against the stored event (412). While the calendar is downloading the
+write gets 503; an error from Exchange gets 502. Start with an event without attendees, then one with yourself only.

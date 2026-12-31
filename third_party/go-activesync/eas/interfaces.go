@@ -60,6 +60,11 @@ type CalendarClient interface {
 	RespondInvite(ctx context.Context, folderID, serverID string, choice MeetingResponseChoice) (*MeetingResponseResult, error)
 	// RespondInviteInstance answers one instance of a series (easbridge patch 18).
 	RespondInviteInstance(ctx context.Context, folderID, serverID string, choice MeetingResponseChoice, instance time.Time) (*MeetingResponseResult, error)
+	// CreateEvent16, ChangeEvent16 and DeleteEvent16 write a calendar item for protocol
+	// 16.x from the stored key, with GetChanges=0 (easbridge patch 19).
+	CreateEvent16(ctx context.Context, folderID string, w EventWrite) (*EventWriteResult, error)
+	ChangeEvent16(ctx context.Context, folderID, serverID string, w EventWrite) error
+	DeleteEvent16(ctx context.Context, folderID, serverID string) error
 }
 
 // ContactsClient covers contact-folder sync and CRUD.

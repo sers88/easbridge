@@ -1618,7 +1618,10 @@ func TestPatch19_calendarWriteFor16(t *testing.T) {
 			names = append(names, e.Name)
 		}
 	}
-	want := "TimeZone AllDayEvent Body BusyStatus EndTime Location Sensitivity Subject StartTime MeetingStatus Attendees ClientUid"
+	want := "TimeZone AllDayEvent BusyStatus EndTime Location Sensitivity Subject StartTime MeetingStatus Attendees ClientUid"
+	if st := app.Find("StartTime"); st == nil || st.TextContent() != "20270112T070000Z" {
+		t.Errorf("the start must be in the compact form of the Calendar class: %v", st)
+	}
 	if s := strings.Join(names, " "); s != want {
 		t.Errorf("item %s, want %s", s, want)
 	}
@@ -1637,6 +1640,9 @@ func TestPatch19_calendarWriteFor16(t *testing.T) {
 	}
 	if err := c.ChangeEvent16(ctx, "cal", "1:9", EventWrite{Start: start, End: start.Add(time.Hour)}); err != nil {
 		t.Fatal(err)
+	}
+	if got.Root.Find("Location") != nil || got.Root.Find("Body") != nil {
+		t.Error("an empty location or body must not be sent")
 	}
 	if got.Root.Find("ClientUid") != nil || got.Root.Find("Change") == nil {
 		t.Error("a change carries the ServerId and no ClientUid")

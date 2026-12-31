@@ -2,6 +2,14 @@
 
 All notable changes to EASBridge. The format follows Keep a Changelog; versions follow semantic versioning.
 
+## [0.4.0-rc.9] - 2026-12-31
+
+### Fixed
+
+- Calendar writes: the start and the end go in the compact form of the Calendar class (`20270112T070000Z`); the dashed
+  form of e-mail dates made Exchange 2019 refuse the item with status 6 (ConversionError). An empty location or body is
+  not sent. Vendored go-activesync patch 19 amended.
+
 ## [0.4.0-rc.8] - 2026-12-31
 
 ### Added

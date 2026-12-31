@@ -183,17 +183,21 @@ func eventWriteApp(w EventWrite, add bool) *wbxml.Element {
 		tz = EncodeTimeZone(time.UTC)
 	}
 	app := wbxml.E(wbxml.PageAirSync, "ApplicationData", cal("TimeZone", tz), cal("AllDayEvent", "0"))
-	app.Children = append(app.Children, wbxml.E(wbxml.PageAirSyncBase, "Body",
-		wbxml.E(wbxml.PageAirSyncBase, "Type", wbxml.Text("1")),
-		wbxml.E(wbxml.PageAirSyncBase, "Data", wbxml.Text(w.Body))))
-	app.Children = append(app.Children, cal("BusyStatus", itoa(w.BusyStatus)), cal("EndTime", formatEASTime(w.End)))
-	app.Children = append(app.Children, wbxml.E(wbxml.PageAirSyncBase, "Location",
-		wbxml.E(wbxml.PageAirSyncBase, "DisplayName", wbxml.Text(w.Location))))
+	if w.Body != "" {
+		app.Children = append(app.Children, wbxml.E(wbxml.PageAirSyncBase, "Body",
+			wbxml.E(wbxml.PageAirSyncBase, "Type", wbxml.Text("1")),
+			wbxml.E(wbxml.PageAirSyncBase, "Data", wbxml.Text(w.Body))))
+	}
+	app.Children = append(app.Children, cal("BusyStatus", itoa(w.BusyStatus)), cal("EndTime", calendarTime(w.End)))
+	if w.Location != "" {
+		app.Children = append(app.Children, wbxml.E(wbxml.PageAirSyncBase, "Location",
+			wbxml.E(wbxml.PageAirSyncBase, "DisplayName", wbxml.Text(w.Location))))
+	}
 	if w.Reminder > 0 {
 		app.Children = append(app.Children, cal("Reminder", itoa(w.Reminder)))
 	}
 	app.Children = append(app.Children, cal("Sensitivity", itoa(w.Sensitivity)), cal("Subject", w.Subject),
-		cal("StartTime", formatEASTime(w.Start)))
+		cal("StartTime", calendarTime(w.Start)))
 	status := "0"
 	if len(w.Attendees) > 0 {
 		status = "1"
@@ -220,3 +224,8 @@ func eventWriteApp(w EventWrite, add bool) *wbxml.Element {
 	}
 	return app
 }
+
+// calendarTime is the compact UTC form of the Calendar class (MS-ASCAL 2.2.2.42,
+// MS-ASCMD 4.16.1.1: 20100503T090000Z); the dashed form of e-mail dates is refused with
+// status 6 (ConversionError), as a real Exchange 2019 did.
+func calendarTime(t time.Time) string { return t.UTC().Format("20060102T150405Z") }
